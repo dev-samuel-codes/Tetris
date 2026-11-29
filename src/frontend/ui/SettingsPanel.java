@@ -8,24 +8,10 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.awt.Rectangle;
-import java.awt.event.FocusAdapter;
-import java.awt.event.FocusEvent;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
+import java.awt.event.*;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
-import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.ButtonGroup;
-import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JSlider;
-import javax.swing.JToggleButton;
-import javax.swing.Scrollable;
-import javax.swing.SwingConstants;
+import javax.swing.*;
 
 /** 설정 조작과 저장 결과를 한 화면에서 확인하는 패널. */
 public final class SettingsPanel extends JPanel {
@@ -37,7 +23,7 @@ public final class SettingsPanel extends JPanel {
         setOpaque(false);
         JScrollPane scroll = new JScrollPane(sections);
         Style.applyScrollStyle(scroll);
-        scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         add(scroll, BorderLayout.CENTER);
         JPanel footer = new JPanel(new BorderLayout(12, 0));
         footer.setOpaque(false);
@@ -219,8 +205,8 @@ public final class SettingsPanel extends JPanel {
                     return;
                 }
                 try {
-                    if ((event.getModifiersEx() & (KeyEvent.SHIFT_DOWN_MASK | KeyEvent.CTRL_DOWN_MASK
-                            | KeyEvent.ALT_DOWN_MASK | KeyEvent.META_DOWN_MASK | KeyEvent.ALT_GRAPH_DOWN_MASK)) != 0)
+                    if ((event.getModifiersEx() & (InputEvent.SHIFT_DOWN_MASK | InputEvent.CTRL_DOWN_MASK
+                            | InputEvent.ALT_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_GRAPH_DOWN_MASK)) != 0)
                         throw new IllegalArgumentException("조합키 대신 하나의 키만 눌러 주세요.");
                     setter.accept(event.getKeyCode());
                     cancel.run();
