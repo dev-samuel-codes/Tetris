@@ -89,77 +89,139 @@ public final class ModeCard extends JButton {
             boolean active = isEnabled();
             boolean hover = active && getModel().isRollover();
             boolean pressed = active && getModel().isArmed() && getModel().isPressed();
-            Color fill = pressed ? mix(surface, ink, .06f) : hover ? mix(surface, ink, .025f) : surface;
             Color text = active ? ink : mix(ink, surface, .30f);
-            g.setColor(fill);
-            g.fillRect(1, 1, getWidth() - 2, getHeight() - 2);
-            g.setColor(active ? block : mix(block, surface, .65f));
-            g.fillRect(1, 1, getWidth() - 2, 3);
-            // 마우스 위치와 키보드 포커스는 직각 테두리와 픽셀 커서로 표시하고 점멸 타이머는 사용하지 않음
-            g.setColor(hasFocus() && active ? Style.ACCENT : hover ? mix(Style.BORDER, Style.ACCENT, .6f) : Style.BORDER);
-            g.setStroke(new BasicStroke(hasFocus() && active ? 2f : 1f));
-            g.drawRect(1, 1, getWidth() - 3, getHeight() - 3);
+            // 배경
+            paintFrame(g, active, hover, pressed);
 
             // 낮은 카드에서는 블록과 제목을 한 줄로 배치해 설명·행동 영역과 겹치지 않게 표시
             // 기본 크기에서는 기존 세로 배치와 여백을 그대로 사용
             boolean compact = getHeight() <= 250;
             int inset = compact ? 18 : 24;
-            int unit = compact ? (getHeight() <= 145 ? 14 : 18) : getHeight() < 235 ? 23 : 28;
+            int unit = compact ? (getHeight() <= 145 ? 14 : 18) : 28;
             int blockY = (compact ? 14 : 26) + (pressed ? 1 : 0);
+            // 블록 그리기
             drawBlocks(g, inset, blockY, unit, active ? block : mix(block, surface, .24f));
-            Font titleFont = Style.BUTTON_FONT.deriveFont(Font.BOLD, compact ? 21f : 25f);
-            g.setFont(titleFont);
-            g.setColor(text);
-            int titleY;
-            int lineY;
-            if (compact) {
-                FontMetrics titleMetrics = g.getFontMetrics();
-                titleY = blockY + unit + (titleMetrics.getAscent() - titleMetrics.getDescent()) / 2;
-                int titleX = inset + unit * 3 + 12;
-                drawFitted(g, title, titleX, titleY, getWidth() - titleX - inset);
-                lineY = blockY + unit * 2 + 21;
-            } else {
-                titleY = blockY + unit * 2 + 39;
-                g.drawString(title, inset, titleY);
-                lineY = titleY + 28;
-            }
-            if (active && (hover || hasFocus())) {
-                g.setColor(Style.ACCENT);
-                int cursorY = titleY - g.getFontMetrics(titleFont).getAscent() / 2 - 4;
-                int[] widths = { 2, 4, 6, 8, 6, 4, 2 };
-                for (int i = 0; i < widths.length; i++)
-                    g.fillRect(6, cursorY + i * 2, widths[i], 2);
-            }
-            // 작은 번호는 모드 순서를 표시하고 선택 상태를 대신하지 않음
-            g.setFont(Style.MONO_FONT.deriveFont(12f));
-            g.setColor(Style.MUTED_TEXT);
-            String number = String.format("%02d", shape + 1);
-            g.drawString(number, getWidth() - inset - g.getFontMetrics().stringWidth(number), compact ? 14 : 38);
-            g.setFont(Style.BODY_FONT.deriveFont(13f));
-            g.setColor(active ? mix(ink, surface, .25f) : mix(ink, surface, .38f));
-            for (String line : description) {
-                drawFitted(g, line, inset, lineY, getWidth() - inset * 2);
-                lineY += compact ? 18 : 20;
-            }
 
+            int lineY = blockY + unit * 2 + (compact ? 21 : 67);
+            // 제목 그리기
+            paintTitle(g, compact, text, blockY, unit, inset, active && (hover || hasFocus()));
+
+            // 작은 번호는 모드 순서를 표시하고 선택 상태를 대신하지 않음
+            // 작은 번호 그리기
+            paintNumber(g, inset, compact);
+            // 설명 문구 그리기
+            paintDescription(g, active, inset, lineY, compact);
+            // 하단 행동텍스트 영역 그리기
             int actionY = getHeight() - (compact ? 18 : 28);
-            int actionHeight = compact ? 32 : 40;
-            g.setColor(active ? mix(surface, block, hover || hasFocus() ? .26f : .13f) : surface);
-            g.fillRect(inset - 8, actionY - actionHeight + 15, getWidth() - 2 * inset + 16, actionHeight);
-            g.setColor(active ? block : text);
-            g.setFont(Style.BUTTON_FONT.deriveFont(compact ? 13f : 14f));
-            String caption = active ? action : disabledAction;
-            drawFitted(g, caption, inset, actionY, getWidth() - inset * 2 - 30);
-            if (active) {
-                int x = getWidth() - inset - 8, y = actionY - 5;
-                g.setStroke(new BasicStroke(1.5f));
-                g.drawLine(x - 12, y, x + 2, y);
-                g.drawLine(x - 3, y - 5, x + 2, y);
-                g.drawLine(x - 3, y + 5, x + 2, y);
-            }
+            paintActionArea(g, compact, active, inset, hover, actionY);
+            // 행동 문구 그리기
+            paintCaption(g, active, text, compact, inset, actionY);
+            // 화살표 그리기
+            paintArrow(g, active, inset, actionY);
         } finally {
             g.dispose();
         }
+    }
+    private Color backgroundColor(boolean hover, boolean pressed) {
+        if (pressed) {
+            return mix(surface, ink, .06f);
+        }
+        if (hover) {
+            return mix(surface, ink, .025f);
+        }
+        return surface;
+    }
+
+    private Color borderColor(boolean focused, boolean hover) {
+        if (focused) {
+            return Style.ACCENT;
+        }
+        if (hover) {
+            return mix(Style.BORDER, Style.ACCENT, .6f);
+        }
+        return Style.BORDER;
+    }
+
+    private void paintFrame(Graphics2D g, boolean active, boolean hover, boolean pressed) {
+        boolean focused = active && hasFocus();
+        // 배경
+        g.setColor(backgroundColor(hover, pressed));
+        g.fillRect(1, 1, getWidth() - 2, getHeight() - 2);
+        // 맨 위 색 띠
+        g.setColor(active ? block : mix(block, surface, .65f));
+        g.fillRect(1, 1, getWidth() - 2, 3);
+        // 카드 테두리
+        g.setColor(borderColor(focused, hover));
+        g.setStroke(new BasicStroke(focused ? 2f : 1f));
+        g.drawRect(1, 1, getWidth() - 3, getHeight() - 3);
+    }
+
+    // 제목 그리기
+    private void paintTitle(Graphics2D g, boolean compact, Color text, int blockY, int unit, int inset, boolean highlighted) {
+        Font titleFont = Style.BUTTON_FONT.deriveFont(Font.BOLD, compact ? 21f : 25f);
+        g.setFont(titleFont);
+        g.setColor(text);
+        int titleY;
+        if (compact) {
+            FontMetrics titleMetrics = g.getFontMetrics();
+            titleY = blockY + unit + (titleMetrics.getAscent() - titleMetrics.getDescent()) / 2;
+            int titleX = inset + unit * 3 + 12;
+            drawFitted(g, title, titleX, titleY, getWidth() - titleX - inset);
+        } else {
+            titleY = blockY + unit * 2 + 39;
+            g.drawString(title, inset, titleY);
+        }
+        if (highlighted) {
+            g.setColor(Style.ACCENT);
+            int cursorY = titleY - g.getFontMetrics(titleFont).getAscent() / 2 - 4;
+            int[] widths = { 2, 4, 6, 8, 6, 4, 2 };
+            for (int i = 0; i < widths.length; i++)
+                g.fillRect(6, cursorY + i * 2, widths[i], 2);
+        }
+    }
+    // 설명 문구 그리기
+    private void paintDescription(Graphics2D g, boolean active, int inset, int lineY, boolean compact) {
+        g.setFont(Style.BODY_FONT.deriveFont(13f));
+        g.setColor(active ? mix(ink, surface, .25f) : mix(ink, surface, .38f));
+        int y = lineY;
+        for (String line : description) {
+            drawFitted(g, line, inset, y, getWidth() - inset * 2);
+            y += compact ? 18 : 20;
+        }
+    }
+
+    // 하단 행동텍스트 영역 그리기
+    private void paintActionArea(Graphics2D g, boolean compact, boolean active, int inset, boolean hover, int actionY) {
+        int actionHeight = compact ? 32 : 40;
+        float strength = hover || hasFocus() ? .26f : .13f; // 중첩 삼항 연산자는 따로 분리
+        g.setColor(active ? mix(surface, block, strength) : surface);
+        g.fillRect(inset - 8, actionY - actionHeight + 15, getWidth() - 2 * inset + 16, actionHeight);
+    }
+
+    // 행동 문구 그리기
+    private void paintCaption(Graphics2D g, boolean active, Color text, boolean compact, int inset, int actionY) {
+        g.setColor(active ? block : text);
+        g.setFont(Style.BUTTON_FONT.deriveFont(compact ? 13f : 14f));
+        String caption = active ? action : disabledAction;
+        drawFitted(g, caption, inset, actionY, getWidth() - inset * 2 - 30);
+    }
+
+    private void paintArrow(Graphics2D g, boolean active, int inset, int actionY) {
+        if (active) {
+            int x = getWidth() - inset - 8;
+            int y = actionY - 5;
+            g.setStroke(new BasicStroke(1.5f));
+            g.drawLine(x - 12, y, x + 2, y);
+            g.drawLine(x - 3, y - 5, x + 2, y);
+            g.drawLine(x - 3, y + 5, x + 2, y);
+        }
+    }
+
+    private void paintNumber(Graphics2D g, int inset, boolean compact) {
+        g.setFont(Style.MONO_FONT.deriveFont(12f));
+        g.setColor(Style.MUTED_TEXT);
+        String number = String.format("%02d", shape + 1);
+        g.drawString(number, getWidth() - inset - g.getFontMetrics().stringWidth(number), compact ? 14 : 38);
     }
 
     // 실제 4칸 블록을 표시하고 한쪽 면만 살짝 어둡게 그려 깊이 표현
@@ -196,3 +258,4 @@ public final class ModeCard extends JButton {
                 Math.round(from.getBlue() * (1 - amount) + to.getBlue() * amount));
     }
 }
+
