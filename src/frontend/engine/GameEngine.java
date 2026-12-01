@@ -499,12 +499,7 @@ public class GameEngine {
             case BOTTOM_CLEAR:
                 break;
             case ROTATION_LOCK:
-                if (battleItemMode) {
-                    pendingBattleItems.offer(ItemType.ROTATION_LOCK);
-                } else {
-                    rotationLockRemaining += 2;
-                    rotationLocked = true;
-                }
+                applyRotationLock();
                 break;
 
             case SCORE_BOOST:
@@ -514,17 +509,30 @@ public class GameEngine {
                 clearSameShape(removedItemShape);
                 break;
             case FOG:
-            if (battleItemMode) {
-                pendingBattleItems.offer(ItemType.FOG);
-            } else {
-                fogRemaining += FOG_PIECES;
-                fogActive = true;
-            }
-            break;
+                applyFog();
+                break;
 
             default:
                 break;
         }
+    }
+
+    private void applyRotationLock() {
+        if (battleItemMode) {
+            pendingBattleItems.offer(ItemType.ROTATION_LOCK);
+            return;
+        }
+        rotationLockRemaining += 2;
+        rotationLocked = true;
+    }
+
+    private void applyFog() {
+        if (battleItemMode) {
+            pendingBattleItems.offer(ItemType.FOG);
+            return;
+        }
+        fogRemaining += FOG_PIECES;
+        fogActive = true;
     }
 
     public boolean isItemCell(int x, int y) {
