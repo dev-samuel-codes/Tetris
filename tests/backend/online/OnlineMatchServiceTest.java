@@ -18,6 +18,7 @@ import shared.network.OnlineFrame;
 public final class OnlineMatchServiceTest {
     public static void main(String[] args) throws Exception {
         countdownAndGravity();
+        inputCommands();
         itemMetadata();
         battleItemDelivery();
         itemModePieceFairness();
@@ -68,6 +69,35 @@ public final class OnlineMatchServiceTest {
             expect(service, first, "INPUT LEFT", "RATE_LIMIT");
             expect(service, first, "INPUT HACK", "BAD_REQUEST");
         }
+    }
+
+    private static void inputCommands() throws Exception {
+        AtomicLong clock = new AtomicLong(1);
+        try (OnlineMatchService service = new OnlineMatchService(clock::get, false)) {
+            OnlineMatchService.Connection first = service.enter(null, "first", new Socket());
+            OnlineMatchService.Connection second = service.enter(first.room.code, "second", new Socket());
+            expect(service, first, "INPUT UNKNOWN", "BAD_REQUEST");
+            start(service, clock, first, second);
+            for (OnlineMatchService.Connection player : first.room.players) {
+                ((Shape) get(player.engine, "curPiece")).setShape(Tetrominoes.TShape);
+                set(player.engine, "curY", 10);
+            }
+            // 같은 보드에서 상대 엔진을 직접 조작한 결과와 서버의 입력 응답을 비교합니다.
+            checkInput(service, first, "LEFT", second.engine::moveLeft);
+            checkInput(service, first, "RIGHT", second.engine::moveRight);
+            checkInput(service, first, "ROTATE_LEFT", second.engine::rotateLeft);
+            checkInput(service, first, "ROTATE_RIGHT", second.engine::rotateRight);
+            checkInput(service, first, "SOFT_DROP", second.engine::oneLineDown);
+            checkInput(service, first, "HARD_DROP", second.engine::dropDown);
+        }
+    }
+
+    private static void checkInput(OnlineMatchService service, OnlineMatchService.Connection first,
+            String action, Runnable expectedMove) throws Exception {
+        expectedMove.run();
+        OnlineFrame response = OnlineFrame.parse(service.request(first, "INPUT " + action));
+        check(Arrays.equals(response.getPlayer(0).getCells(), response.getPlayer(1).getCells()),
+                action + " 입력 후 직접 조작한 엔진과 보드 일치");
     }
 
     private static void itemMetadata() throws Exception {

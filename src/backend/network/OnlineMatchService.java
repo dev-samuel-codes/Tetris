@@ -20,14 +20,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
-import shared.network.OnlineFrame;
 
 // 클라이언트는 입력만 전송하고 서버가 시간, 보드, 점수와 승패를 결정합니다.
 public final class OnlineMatchService implements AutoCloseable {
-    private static final long COUNTDOWN = TimeUnit.SECONDS.toNanos(3);
-    private static final long GRAVITY = TimeUnit.MILLISECONDS.toNanos(400);
-    private static final long WAIT_EXPIRY = TimeUnit.MINUTES.toNanos(10);
     private static final long IDLE_TIMEOUT = TimeUnit.SECONDS.toNanos(15);
     private static final int MAX_ROOMS = 16;
     private static final int MAX_MESSAGE_BYTES = 160;
@@ -147,14 +144,7 @@ public final class OnlineMatchService implements AutoCloseable {
                 room = rooms.get(code);
                 if (room == null)
                     throw new RequestException("ROOM_NOT_FOUND");
-                if (now - room.created >= WAIT_EXPIRY && "WAITING".equals(room.phase)) {
-                    finish(room, -1, "EXPIRED", now);
-                    throw new RequestException("ROOM_CLOSED");
-                }
-                if (!"WAITING".equals(room.phase))
-                    throw new RequestException("ROOM_CLOSED");
-                if (room.players[1] != null)
-                    throw new RequestException("ROOM_FULL");
+                room.requireAvailable(now);
                 seat = 1;
             }
             Connection connection = new Connection(room, seat, nickname, socket, now);
@@ -169,26 +159,18 @@ public final class OnlineMatchService implements AutoCloseable {
                 throw new RequestException("ROOM_CLOSED");
             Room room = connection.room;
             long now = clock.getAsLong();
-            advanceRoom(room, now);
+            room.advance(now);
             if ("LEAVE".equals(message)) {
                 departLocked(connection, "LEFT", now);
                 return "ONLINE/1 BYE";
             }
             if ("READY".equals(message)) {
-                if ("WAITING".equals(room.phase))
-                    connection.ready = true;
-                if ("WAITING".equals(room.phase) && room.players[0] != null && room.players[1] != null
-                        && room.players[0].ready && room.players[1].ready) {
-                    room.phase = "COUNTDOWN";
-                    room.startAt = now + COUNTDOWN;
-                }
+                room.markReady(connection, now);
             } else if (message.startsWith("INPUT ")) {
-                String action = message.substring(6);
-                if (!validAction(action))
-                    throw new RequestException("BAD_REQUEST");
+                Consumer<GameEngine> input = actionFor(message.substring(6));
                 // 화면의 마지막 키가 top-out 또는 종료보다 늦게 도착해도 정상 결과를 유지
                 if (!"PLAYING".equals(room.phase) || !connection.engine.isStarted())
-                    return snapshot(connection, now).encode();
+                    return OnlineMatchSnapshot.capture(connection, now).encode();
                 // POLL 횟수는 게임 속도에 영향을 주지 않습니다. 입력은 초당 25개로 제한합니다.
                 if (now - connection.inputWindow >= TimeUnit.SECONDS.toNanos(1)) {
                     connection.inputWindow = now;
@@ -196,30 +178,24 @@ public final class OnlineMatchService implements AutoCloseable {
                 }
                 if (++connection.inputCount > INPUTS_PER_SECOND)
                     throw new RequestException("RATE_LIMIT");
-                input(connection.engine, action);
-                applyBattleItems(room);
-                evaluate(room, now);
+                input.accept(connection.engine);
+                room.resolveMove(now);
             } else if (!"POLL".equals(message)) {
                 throw new RequestException("BAD_REQUEST");
             }
-            return snapshot(connection, now).encode();
+            return OnlineMatchSnapshot.capture(connection, now).encode();
         }
     }
 
-    private static boolean validAction(String action) {
-        return "LEFT".equals(action) || "RIGHT".equals(action) || "ROTATE_LEFT".equals(action)
-                || "ROTATE_RIGHT".equals(action) || "SOFT_DROP".equals(action) || "HARD_DROP".equals(action);
-    }
-
-    private static void input(GameEngine engine, String action) {
+    private static Consumer<GameEngine> actionFor(String action) throws RequestException {
         switch (action) {
-            case "LEFT": engine.moveLeft(); break;
-            case "RIGHT": engine.moveRight(); break;
-            case "ROTATE_LEFT": engine.rotateLeft(); break;
-            case "ROTATE_RIGHT": engine.rotateRight(); break;
-            case "SOFT_DROP": engine.oneLineDown(); break;
-            case "HARD_DROP": engine.dropDown(); break;
-            default: throw new IllegalArgumentException(action);
+            case "LEFT": return GameEngine::moveLeft;
+            case "RIGHT": return GameEngine::moveRight;
+            case "ROTATE_LEFT": return GameEngine::rotateLeft;
+            case "ROTATE_RIGHT": return GameEngine::rotateRight;
+            case "SOFT_DROP": return GameEngine::oneLineDown;
+            case "HARD_DROP": return GameEngine::dropDown;
+            default: throw new RequestException("BAD_REQUEST");
         }
     }
 
@@ -229,7 +205,7 @@ public final class OnlineMatchService implements AutoCloseable {
         long now = clock.getAsLong();
         synchronized (stateLock) {
             for (Room room : rooms.values())
-                advanceRoom(room, now);
+                room.advance(now);
         }
         for (Map.Entry<Socket, Activity> entry : sockets.entrySet()) {
             if (now - entry.getValue().lastCompleted >= IDLE_TIMEOUT)
@@ -238,67 +214,6 @@ public final class OnlineMatchService implements AutoCloseable {
         // close가 블록된 writer를 깨워도 상태 lock을 보유하지 않습니다.
         for (Socket socket : expired)
             closeSocket(socket);
-    }
-
-    private void advanceRoom(Room room, long now) {
-        if (("WAITING".equals(room.phase) || "COUNTDOWN".equals(room.phase))
-                && now - room.created >= WAIT_EXPIRY) {
-            finish(room, -1, "EXPIRED", now);
-            return;
-        }
-        if ("COUNTDOWN".equals(room.phase) && now >= room.startAt) {
-            room.phase = "PLAYING";
-            room.nextTick = room.startAt + GRAVITY;
-            for (Connection connection : room.players)
-                connection.engine.start();
-        }
-        while ("PLAYING".equals(room.phase) && now >= room.nextTick) {
-            for (Connection connection : room.players)
-                connection.engine.tick();
-
-            applyBattleItems(room);
-            evaluate(room, room.nextTick);
-            room.nextTick += GRAVITY;
-        }
-    }
-
-    // 각 플레이어가 발동한 방해 아이템을 상대에게 적용
-    private static void applyBattleItems(Room room) {
-        applyPendingItems(room.players[0].engine, room.players[1].engine);
-        applyPendingItems(room.players[1].engine, room.players[0].engine);
-    }
-
-    // 대기 중인 방해 아이템을 상대 엔진에 적용
-    private static void applyPendingItems(GameEngine source, GameEngine target) {
-        GameEngine.ItemType item;
-
-        while ((item = source.pollBattleItem()) != null) {
-            if (item == GameEngine.ItemType.ROTATION_LOCK) {
-                target.applyBattleRotationLock();
-            } else if (item == GameEngine.ItemType.FOG) {
-                target.applyBattleFog();
-            }
-        }
-    }
-
-    private void evaluate(Room room, long now) {
-        GameEngine first = room.players[0].engine;
-        GameEngine second = room.players[1].engine;
-        if (!first.isStarted() && !second.isStarted()) {
-            int comparison = Integer.compare(first.getScore(), second.getScore());
-            finish(room, comparison == 0 ? -1 : comparison > 0 ? 0 : 1, "SCORE", now);
-        } else if (!first.isStarted() && second.getScore() > first.getScore()) {
-            finish(room, 1, "SCORE", now);
-        } else if (!second.isStarted() && first.getScore() > second.getScore()) {
-            finish(room, 0, "SCORE", now);
-        }
-    }
-
-    private static void finish(Room room, int winner, String reason, long now) {
-        room.phase = "FINISHED";
-        room.winner = winner;
-        room.reason = reason;
-        room.finishedAt = now;
     }
 
     void depart(Connection connection, String reason) {
@@ -314,70 +229,12 @@ public final class OnlineMatchService implements AutoCloseable {
         Room room = connection.room;
         if (!"FINISHED".equals(room.phase)) {
             int winner = "PLAYING".equals(room.phase) ? 1 - connection.seat : -1;
-            finish(room, winner, reason, now);
+            room.finish(winner, reason, now);
         }
         // 결과는 남은 참가자가 조회할 수 있게 보존하고 모두 나가면 방 코드를 회수
         if ((room.players[0] == null || room.players[0].departed)
                 && (room.players[1] == null || room.players[1].departed))
             rooms.remove(room.code);
-    }
-
-    private OnlineFrame snapshot(Connection connection, long now) {
-        Room room = connection.room;
-        long elapsed = room.startAt == 0 || "COUNTDOWN".equals(room.phase)
-                || "WAITING".equals(room.phase) ? 0
-                : Math.max(0, ("FINISHED".equals(room.phase) ? room.finishedAt : now) - room.startAt);
-        long countdown = "COUNTDOWN".equals(room.phase) ? Math.max(0, room.startAt - now) : 0;
-        return new OnlineFrame(room.code, connection.seat, room.phase, room.winner, room.reason,
-                TimeUnit.NANOSECONDS.toMillis(elapsed), TimeUnit.NANOSECONDS.toMillis(countdown),
-                player(room.players[0]), player(room.players[1]));
-    }
-
-    // 플레이어의 보드와 아이템 상태를 네트워크 전송용으로 만듦
-    private static OnlineFrame.Player player(Connection connection) {
-        int[] cells = new int[GameEngine.BOARD_WIDTH * GameEngine.BOARD_HEIGHT];
-        int[] itemTypes = new int[GameEngine.BOARD_WIDTH * GameEngine.BOARD_HEIGHT];
-        if (connection == null)
-            return new OnlineFrame.Player("", false, 0, 0, false, 0,
-                    cells, itemTypes, false, 0, 0);
-        GameEngine engine = connection.engine;
-        // 이미 착지한 블록과 아이템 위치 저장
-        for (int y = 0; y < GameEngine.BOARD_HEIGHT; y++) {
-            for (int x = 0; x < GameEngine.BOARD_WIDTH; x++) {
-                int index = y * GameEngine.BOARD_WIDTH + x;
-                cells[index] = engine.shapeAt(x, y).ordinal();
-                if (engine.getItemTypeAt(x, y) != null)
-                    itemTypes[index] = engine.getItemTypeAt(x, y).ordinal() + 1;
-            }
-        }
-        // 현재 내려오는 블록도 함께 저장
-        if (engine.isStarted() && engine.getCurrentShape().ordinal() != 0) {
-            for (int i = 0; i < 4; i++) {
-                int x = engine.getCurrentX() + engine.getPieceX(i);
-                int y = engine.getCurrentY() - engine.getPieceY(i);
-                int index = y * GameEngine.BOARD_WIDTH + x;
-                cells[index] = engine.getCurrentShape().ordinal();
-                // 현재 내려오는 블록의 아이템 칸도 저장
-                if (engine.isCurrentPieceItem()
-                        && i == engine.getCurrentItemCellIndex()
-                        && engine.getCurrentItemType() != null) {
-                    itemTypes[index] = engine.getCurrentItemType().ordinal() + 1;
-                }
-            }
-        }
-        return new OnlineFrame.Player(
-                connection.nickname,
-                connection.ready,
-                engine.getScore(),
-                engine.getNumLinesRemoved(),
-                engine.isStarted(),
-                engine.getNextShape().ordinal(),
-                cells,
-                itemTypes,
-                engine.isFogActive(),
-                engine.getFogRemaining(),
-                engine.getRotationLockRemaining()
-        );
     }
 
     private static String readMessage(Socket socket) throws IOException {
@@ -458,6 +315,10 @@ public final class OnlineMatchService implements AutoCloseable {
     }
 
     static final class Room {
+        private static final long COUNTDOWN = TimeUnit.SECONDS.toNanos(3);
+        private static final long GRAVITY = TimeUnit.MILLISECONDS.toNanos(400);
+        private static final long WAIT_EXPIRY = TimeUnit.MINUTES.toNanos(10);
+
         final String code;
         final long created;
         final long seed;
@@ -473,6 +334,92 @@ public final class OnlineMatchService implements AutoCloseable {
             this.code = code;
             this.created = created;
             this.seed = seed;
+        }
+
+        private void requireAvailable(long now) throws RequestException {
+            if (now - created >= WAIT_EXPIRY && "WAITING".equals(phase)) {
+                finish(-1, "EXPIRED", now);
+                throw new RequestException("ROOM_CLOSED");
+            }
+            if (!"WAITING".equals(phase))
+                throw new RequestException("ROOM_CLOSED");
+            if (players[1] != null)
+                throw new RequestException("ROOM_FULL");
+        }
+
+        private void markReady(Connection connection, long now) {
+            if ("WAITING".equals(phase))
+                connection.ready = true;
+            if ("WAITING".equals(phase) && players[0] != null && players[1] != null
+                    && players[0].ready && players[1].ready) {
+                phase = "COUNTDOWN";
+                startAt = now + COUNTDOWN;
+            }
+        }
+
+        private void advance(long now) {
+            if (("WAITING".equals(phase) || "COUNTDOWN".equals(phase))
+                    && now - created >= WAIT_EXPIRY) {
+                finish(-1, "EXPIRED", now);
+                return;
+            }
+            if ("COUNTDOWN".equals(phase) && now >= startAt) {
+                phase = "PLAYING";
+                nextTick = startAt + GRAVITY;
+                for (Connection connection : players)
+                    connection.engine.start();
+            }
+            while ("PLAYING".equals(phase) && now >= nextTick) {
+                for (Connection connection : players)
+                    connection.engine.tick();
+
+                resolveMove(nextTick);
+                nextTick += GRAVITY;
+            }
+        }
+
+        private void resolveMove(long now) {
+            applyBattleItems();
+            evaluate(now);
+        }
+
+        // 각 플레이어가 발동한 방해 아이템을 상대에게 적용
+        private void applyBattleItems() {
+            applyPendingItems(players[0].engine, players[1].engine);
+            applyPendingItems(players[1].engine, players[0].engine);
+        }
+
+        // 대기 중인 방해 아이템을 상대 엔진에 적용
+        private static void applyPendingItems(GameEngine source, GameEngine target) {
+            GameEngine.ItemType item;
+
+            while ((item = source.pollBattleItem()) != null) {
+                if (item == GameEngine.ItemType.ROTATION_LOCK) {
+                    target.applyBattleRotationLock();
+                } else if (item == GameEngine.ItemType.FOG) {
+                    target.applyBattleFog();
+                }
+            }
+        }
+
+        private void evaluate(long now) {
+            GameEngine first = players[0].engine;
+            GameEngine second = players[1].engine;
+            if (!first.isStarted() && !second.isStarted()) {
+                int comparison = Integer.compare(first.getScore(), second.getScore());
+                finish(comparison == 0 ? -1 : comparison > 0 ? 0 : 1, "SCORE", now);
+            } else if (!first.isStarted() && second.getScore() > first.getScore()) {
+                finish(1, "SCORE", now);
+            } else if (!second.isStarted() && first.getScore() > second.getScore()) {
+                finish(0, "SCORE", now);
+            }
+        }
+
+        private void finish(int winner, String reason, long now) {
+            phase = "FINISHED";
+            this.winner = winner;
+            this.reason = reason;
+            finishedAt = now;
         }
     }
 

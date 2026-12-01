@@ -3,6 +3,7 @@ C:\git\Tetris\Tetris\src\backend\ai\AiMatchClient.java
 C:\git\Tetris\Tetris\src\backend\ai\MatchFrame.java
 C:\git\Tetris\Tetris\src\backend\network\ConnectionTestServer.java
 C:\git\Tetris\Tetris\src\backend\network\OnlineMatchService.java
+C:\git\Tetris\Tetris\src\backend\network\OnlineMatchSnapshot.java
 C:\git\Tetris\Tetris\src\backend\network\ScoreServer.java
 C:\git\Tetris\Tetris\src\backend\score\ScoreRepository.java
 C:\git\Tetris\Tetris\src\frontend\BlockPainter.java

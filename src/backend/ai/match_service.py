@@ -238,32 +238,40 @@ class Match:
         # 추론 오류가 나면 양쪽 보드와 시간을 진행하지 않음
         ai_command = self._ai_command() if not self.ai.terminated else None
         if not self.human.terminated:
-            previous_human_placed = self.human.pieces_placed
-            if command == "SOFT_DROP":
-                command = "WAIT"
-                if not self.human.think_remaining:
-                    if self.human._fits(self.human.x, self.human.y - 1, self.human.rotation):
-                        self.human.y -= 1
-                    else:
-                        command = "HARD_DROP"
-            self.human._tick(command)
-            if self.human.pieces_placed != previous_human_placed:
-                lock_tick = self.elapsed_ticks + 1
-                self.human_intervals.append(lock_tick - self.last_human_lock_tick)
-                self.last_human_lock_tick = lock_tick
-                # 최근 8개 배치 간격의 중앙값을 0.5~6초 범위로 제한
-                median = int(np.ceil(np.median(self.human_intervals)))
-                self.human_pace_ticks = min(MAX_PACE_TICKS, max(MIN_PACE_TICKS, median))
+            self._step_human(command)
         if ai_command is not None:
-            previous_placed = self.ai.pieces_placed
-            self.ai._tick(ai_command)
-            if self.ai.terminated or self.ai.pieces_placed != previous_placed:
-                self.ai_path.clear()
-                # 새 블록은 생성 시점의 속도를 끝까지 유지
-                self.ai_spawn_tick = self.elapsed_ticks + 1
-                self.ai_target_ticks = ai_pace_ticks(self.human_pace_ticks, self.difficulty_id)
+            self._step_ai(ai_command)
         self.elapsed_ticks += 1
         return self.frame()
+
+    def _step_human(self, command: str) -> None:
+        human = self.human
+        previous_placed = human.pieces_placed
+        if command == "SOFT_DROP":
+            command = "WAIT"
+            if not human.think_remaining:
+                if human._fits(human.x, human.y - 1, human.rotation):
+                    human.y -= 1
+                else:
+                    command = "HARD_DROP"
+        human._tick(command)
+        if human.pieces_placed != previous_placed:
+            lock_tick = self.elapsed_ticks + 1
+            self.human_intervals.append(lock_tick - self.last_human_lock_tick)
+            self.last_human_lock_tick = lock_tick
+            # 최근 8개 배치 간격의 중앙값을 0.5~6초 범위로 제한
+            median = int(np.ceil(np.median(self.human_intervals)))
+            self.human_pace_ticks = min(MAX_PACE_TICKS, max(MIN_PACE_TICKS, median))
+
+    def _step_ai(self, command: str) -> None:
+        ai = self.ai
+        previous_placed = ai.pieces_placed
+        ai._tick(command)
+        if ai.terminated or ai.pieces_placed != previous_placed:
+            self.ai_path.clear()
+            # 새 블록은 생성 시점의 속도를 끝까지 유지
+            self.ai_spawn_tick = self.elapsed_ticks + 1
+            self.ai_target_ticks = ai_pace_ticks(self.human_pace_ticks, self.difficulty_id)
 
     def frame(self) -> str:
         fields = [
@@ -302,33 +310,37 @@ class MatchService:
         if fields == ["QUIT"]:
             return None
         if len(fields) == 6 and fields[0] == "ASSIST":
-            # 도움 요청은 현재 대전 상태와 별개이며 다음 블록을 생성하지 않습니다.
-            snapshot = parse_snapshot(*fields[1:])
-            if "hell" not in self.loaded:
-                self.loaded["hell"] = self.policy_loader("hell")
-            policy, _ = self.loaded["hell"]
-            placement = select_placement(policy, snapshot)
-            return "\t".join(("ASSIST", "100000", str(placement.rotation),
-                              str(placement.x), str(placement.y), placement.path))
+            return self._assist(*fields[1:])
         if len(fields) == 3 and fields[0] == "START":
-            difficulty_id = fields[1]
-            if difficulty_id not in DIFFICULTIES:
-                raise ValueError(f"Unknown difficulty: {difficulty_id}")
-            try:
-                seed = int(fields[2])
-            except ValueError as exc:
-                raise ValueError("Seed must be an integer") from exc
-            if difficulty_id not in self.loaded:
-                self.loaded[difficulty_id] = self.policy_loader(difficulty_id)
-            policy, config = self.loaded[difficulty_id]
-            new_match = Match(policy, config, seed, difficulty_id)
-            self.match = new_match
-            return new_match.frame()
+            return self._start(fields[1], fields[2])
         if len(fields) == 2 and fields[0] == "STEP":
             if self.match is None:
                 raise ValueError("START is required before STEP")
             return self.match.step(fields[1])
         raise ValueError("Expected START with difficulty and seed, STEP with command, ASSIST with snapshot, or QUIT")
+
+    def _start(self, difficulty_id: str, seed_token: str) -> str:
+        if difficulty_id not in DIFFICULTIES:
+            raise ValueError(f"Unknown difficulty: {difficulty_id}")
+        try:
+            seed = int(seed_token)
+        except ValueError as exc:
+            raise ValueError("Seed must be an integer") from exc
+        policy, config = self._policy_for(difficulty_id)
+        self.match = Match(policy, config, seed, difficulty_id)
+        return self.match.frame()
+
+    def _assist(self, board: str, piece: str, rotation: str, x: str, y: str) -> str:
+        snapshot = parse_snapshot(board, piece, rotation, x, y)
+        policy, _ = self._policy_for("hell")
+        placement = select_placement(policy, snapshot)
+        return "\t".join(("ASSIST", "100000", str(placement.rotation),
+                          str(placement.x), str(placement.y), placement.path))
+
+    def _policy_for(self, difficulty_id: str) -> tuple:
+        if difficulty_id not in self.loaded:
+            self.loaded[difficulty_id] = self.policy_loader(difficulty_id)
+        return self.loaded[difficulty_id]
 
 
 def serve(input_stream: TextIO, output_stream: TextIO, service: MatchService | None = None) -> None:
