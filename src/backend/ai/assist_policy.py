@@ -73,7 +73,9 @@ def _metrics(board: np.ndarray) -> tuple[np.ndarray, int, int]:
     return heights, holes, bumpiness
 
 
-def _placement(snapshot: AssistSnapshot, rotation: int, x: int, y: int, path: str) -> AssistPlacement:
+def _hard_drop_placement(snapshot: AssistSnapshot, rotation: int, x: int, y: int, path: str) -> AssistPlacement:
+    while _fits(snapshot, rotation, x, y - 1):
+        y -= 1
     board = snapshot.board.copy()
     for dx, dy in ORIENTATIONS[snapshot.piece][rotation]:
         board[y - dy, x + dx] = snapshot.piece
@@ -87,6 +89,19 @@ def _placement(snapshot: AssistSnapshot, rotation: int, x: int, y: int, path: st
     return AssistPlacement(rotation, x, y, path + "H", cleared, holes, int(heights.sum()), bumpiness)
 
 
+def _input_transitions(snapshot: AssistSnapshot, rotation: int, x: int, y: int) -> list[tuple[str, int, int, int]]:
+    # 경로 길이가 같으면 왼쪽, 오른쪽, 반시계, 시계, 하강 순으로 우선합니다.
+    transitions = [("L", rotation, x - 1, y), ("R", rotation, x + 1, y)]
+    for command, direction in (("A", -1), ("C", 1)):
+        next_rotation = (rotation + direction) % 4 if snapshot.piece != 5 else 0
+        for kick in WALL_KICKS:
+            if _fits(snapshot, next_rotation, x + kick, y):
+                transitions.append((command, next_rotation, x + kick, y))
+                break
+    transitions.append(("D", rotation, x, y - 1))
+    return transitions
+
+
 def generate_candidates(snapshot: AssistSnapshot) -> dict[int, AssistPlacement]:
     """타이머를 멈춘 Java 입력을 탐색하며, 중간 하강에서는 고정하지 않습니다."""
     initial = (snapshot.rotation, snapshot.x, snapshot.y)
@@ -95,24 +110,13 @@ def generate_candidates(snapshot: AssistSnapshot) -> dict[int, AssistPlacement]:
     candidates: dict[int, AssistPlacement] = {}
     while queue:
         (rotation, x, y), path = queue.popleft()
-        landing_y = y
-        while _fits(snapshot, rotation, x, landing_y - 1):
-            landing_y -= 1
         action = rotation * WIDTH + x + MIN_X[snapshot.piece][rotation]
         # 동일 action의 여러 착지는 BFS에서 먼저 찾은 최단 경로로 대표합니다.
         if action not in candidates:
-            candidates[action] = _placement(snapshot, rotation, x, landing_y, path)
+            candidates[action] = _hard_drop_placement(snapshot, rotation, x, y, path)
         if len(path) + 1 >= MAX_PATH_LENGTH:
             continue
-        transitions = [("L", rotation, x - 1, y), ("R", rotation, x + 1, y)]
-        for command, direction in (("A", -1), ("C", 1)):
-            next_rotation = (rotation + direction) % 4 if snapshot.piece != 5 else 0
-            for kick in WALL_KICKS:
-                if _fits(snapshot, next_rotation, x + kick, y):
-                    transitions.append((command, next_rotation, x + kick, y))
-                    break
-        transitions.append(("D", rotation, x, y - 1))
-        for command, next_rotation, next_x, next_y in transitions:
+        for command, next_rotation, next_x, next_y in _input_transitions(snapshot, rotation, x, y):
             state = (next_rotation, next_x, next_y)
             if state not in visited and _fits(snapshot, *state):
                 visited.add(state)
