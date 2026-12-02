@@ -88,21 +88,73 @@ public class Board extends JPanel implements ActionListener {
         getAccessibleContext().setAccessibleDescription("이동과 회전 키로 블록을 배치하세요. ESC 키는 일시정지와 재개입니다.");
     }
 
+    public void setGameOverListener(GameOverListener listener) {
+        this.gameOverListener = listener;
+    }
+
+    public void setBattleMode(boolean battleMode) {
+        this.battleMode = battleMode;
+    }
+
+    public GameEngine getEngine() {
+        return engine;
+    }
+
+    public void start() {
+        stop();
+        clearPressedKeys();
+        effects.reset();
+        wasStarted = false;
+        currentLevel = 1;
+        if (engine.isPaused()) engine.pause();
+        elapsedSeconds = 0;
+        isStopped = false;
+        aiAssist.reset();
+        engine.start();
+        elapsedSeconds = 0;
+        scoreSaveStatus = "";
+        hud.reset();
+        updateView();
+    }
+
+    public void stop() {
+        aiAssist.stop();
+        isStopped = true;
+        clearPressedKeys();
+        timer.stop();
+        clockTimer.stop();
+        effects.stop();
+    }
+
+    public void togglePause() {
+        setPaused(!engine.isPaused(), "잠시 쉬어 가세요");
+    }
+
+    public void setPaused(boolean paused, String reason) {
+        if (!isRunning()) return;
+        boolean previous = engine.isPaused();
+        if (paused) pauseReason = reason;
+        if (previous != paused) engine.pause();
+        // 포커스 이탈이나 P/ESC로 쉬는 시간은 AI의 5초에 포함하지 않음
+        aiAssist.pauseChanged();
+        updateView();
+        firePropertyChange("paused", previous, engine.isPaused());
+    }
+
+    public boolean isRunning() {
+        return !isStopped && engine.isStarted();
+    }
+
+    private boolean canPlay() {
+        return !isStopped && !aiAssist.isBusy() && engine.isStarted() && !engine.isPaused()
+                && engine.getCurrentShape() != Tetrominoes.NoShape;
+    }
+
     public void actionPerformed(ActionEvent e) {
         if (isStopped || aiAssist.isBusy())
             return;
         engine.tick();
         updateView();
-    }
-
-    public void disableDefaultKeys() {
-        defaultKeysEnabled = false;
-        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).clear();
-        clearPressedKeys();
-    }
-
-    public GameEngine getEngine() {
-        return engine;
     }
 
     public void moveLeft() {
@@ -124,38 +176,6 @@ public class Board extends JPanel implements ActionListener {
         updateView();
     }
 
-    private boolean canPlay() {
-        return !isStopped && !aiAssist.isBusy() && engine.isStarted() && !engine.isPaused()
-                && engine.getCurrentShape() != Tetrominoes.NoShape;
-    }
-
-    public boolean isRunning() {
-        return !isStopped && engine.isStarted();
-    }
-
-    // 클래식에서만 한 판에 한 번 사용. AI가 배치하는 동안 직접 조작과 중력을 잠깐 멈춥니다.
-    public boolean canUseAiAssist() {
-        return !battleMode && !engine.isItemMode() && canPlay() && !aiAssist.isUsed();
-    }
-
-    public void startAiAssist() {
-        if (!canUseAiAssist()) return;
-        clearPressedKeys();
-        aiAssist.start();
-        updateView();
-    }
-
-    public boolean isAiAssistBusy() { return aiAssist.isBusy(); }
-    public boolean isAiAssistUsed() { return aiAssist.isUsed(); }
-    public String getAiAssistMessage() { return aiAssist.getMessage(); }
-    public String getAiAssistButtonText() {
-        if (aiAssist.isBusy()) {
-            if (!aiAssist.isUsed()) return "AI 준비 중…";
-            return String.format(java.util.Locale.ROOT, "AI 도움 · %.1f초", aiAssist.getRemainingMillis() / 1000.0);
-        }
-        return aiAssist.isUsed() ? "AI 사용 완료" : "AI 도움 · 1회";
-    }
-
     public void rotateLeft() { controlPiece(engine::rotateLeft); }
     public void rotateRight() { controlPiece(engine::rotateRight); }
     public void hardDrop() { controlPiece(engine::dropDown); }
@@ -165,25 +185,6 @@ public class Board extends JPanel implements ActionListener {
         if (!canPlay()) return;
         action.run();
         updateView();
-    }
-
-    public void togglePause() {
-        setPaused(!engine.isPaused(), "잠시 쉬어 가세요");
-    }
-
-    public void setPaused(boolean paused, String reason) {
-        if (!isRunning()) return;
-        boolean previous = engine.isPaused();
-        if (paused) pauseReason = reason;
-        if (previous != paused) engine.pause();
-        // 포커스 이탈이나 P/ESC로 쉬는 시간은 AI의 5초에 포함하지 않음
-        aiAssist.pauseChanged();
-        updateView();
-        firePropertyChange("paused", previous, engine.isPaused());
-    }
-
-    public void clearPressedKeys() {
-        pressedKeys.clear();
     }
 
     private void installKeyBindings() {
@@ -244,53 +245,37 @@ public class Board extends JPanel implements ActionListener {
         return true;
     }
 
-    public void start() {
-        stop();
+    public void clearPressedKeys() {
+        pressedKeys.clear();
+    }
+
+    public void disableDefaultKeys() {
+        defaultKeysEnabled = false;
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).clear();
         clearPressedKeys();
-        effects.reset();
-        wasStarted = false;
-        currentLevel = 1;
-        if (engine.isPaused()) engine.pause();
-        elapsedSeconds = 0;
-        isStopped = false;
-        aiAssist.reset();
-        engine.start();
-        elapsedSeconds = 0;
-        scoreSaveStatus = "";
-        hud.reset();
+    }
+
+    // 클래식에서만 한 판에 한 번 사용. AI가 배치하는 동안 직접 조작과 중력을 잠깐 멈춥니다.
+    public boolean canUseAiAssist() {
+        return !battleMode && !engine.isItemMode() && canPlay() && !aiAssist.isUsed();
+    }
+
+    public void startAiAssist() {
+        if (!canUseAiAssist()) return;
+        clearPressedKeys();
+        aiAssist.start();
         updateView();
     }
 
-    public void stop() {
-        aiAssist.stop();
-        isStopped = true;
-        clearPressedKeys();
-        timer.stop();
-        clockTimer.stop();
-        effects.stop();
-    }
-
-    public void setGameOverListener(GameOverListener listener) {
-        this.gameOverListener = listener;
-    }
-
-    public void setBattleMode(boolean battleMode) {
-        this.battleMode = battleMode;
-    }
-
-    private void updateDropSpeed() {
-        int newLevel = LevelPolicy.levelFor(engine.getScore());
-        timer.setDelay(LevelPolicy.delayFor(newLevel));
-
-        if (newLevel != currentLevel) {
-            currentLevel = newLevel;
-            effects.showLevel(currentLevel);
+    public boolean isAiAssistBusy() { return aiAssist.isBusy(); }
+    public boolean isAiAssistUsed() { return aiAssist.isUsed(); }
+    public String getAiAssistMessage() { return aiAssist.getMessage(); }
+    public String getAiAssistButtonText() {
+        if (aiAssist.isBusy()) {
+            if (!aiAssist.isUsed()) return "AI 준비 중…";
+            return String.format(java.util.Locale.ROOT, "AI 도움 · %.1f초", aiAssist.getRemainingMillis() / 1000.0);
         }
-
-        if (battleMode) {
-            timer.setDelay(LevelPolicy.BATTLE_DELAY);
-            currentLevel = 1;
-        }
+        return aiAssist.isUsed() ? "AI 사용 완료" : "AI 도움 · 1회";
     }
 
     private void updateView() {
@@ -338,6 +323,21 @@ public class Board extends JPanel implements ActionListener {
         wasAiAssistBusy = aiAssist.isBusy();
         firePropertyChange("aiAssist", null, getAiAssistButtonText());
         repaint();
+    }
+
+    private void updateDropSpeed() {
+        int newLevel = LevelPolicy.levelFor(engine.getScore());
+        timer.setDelay(LevelPolicy.delayFor(newLevel));
+
+        if (newLevel != currentLevel) {
+            currentLevel = newLevel;
+            effects.showLevel(currentLevel);
+        }
+
+        if (battleMode) {
+            timer.setDelay(LevelPolicy.BATTLE_DELAY);
+            currentLevel = 1;
+        }
     }
 
     @Override
