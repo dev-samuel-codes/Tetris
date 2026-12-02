@@ -340,25 +340,8 @@ public class Board extends JPanel implements ActionListener {
     }
 
     private void updateDropSpeed() {
-        int score = engine.getScore();
-        int newLevel = 1;
-
-        if (score >= 200) {
-            timer.setDelay(200);
-            newLevel = 5;
-        } else if (score >= 150) {
-            timer.setDelay(250);
-            newLevel = 4;
-        } else if (score >= 100) {
-            timer.setDelay(300);
-            newLevel = 3;
-        } else if (score >= 50) {
-            timer.setDelay(350);
-            newLevel = 2;
-        } else {
-            timer.setDelay(400);
-            newLevel = 1;
-        }
+        int newLevel = LevelPolicy.levelFor(engine.getScore());
+        timer.setDelay(LevelPolicy.delayFor(newLevel));
 
         if (newLevel != currentLevel) {
             currentLevel = newLevel;
@@ -367,7 +350,7 @@ public class Board extends JPanel implements ActionListener {
         }
 
         if (battleMode) {
-            timer.setDelay(250);
+            timer.setDelay(LevelPolicy.BATTLE_DELAY);
             currentLevel = 1;
         }
     }
