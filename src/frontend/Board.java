@@ -36,26 +36,17 @@ public class Board extends JPanel implements ActionListener {
     private final GameEngine engine = new GameEngine();
     private final Timer timer;
     private final Timer clockTimer;
-    private final Timer levelTimer;
     private boolean isStopped = false;
     private boolean wasStarted = false;
     private int elapsedSeconds = 0;
-    private int previousLinesRemoved = 0;
     private final JLabel statusbar;      // 테스트가 이름으로 접근해서 남겨 둠
     private final SidePanel sidePanel;   // 테스트가 이름으로 접근해서 남겨 둠
     private final BoardHud hud;
+    private final BoardEffects effects;
     private final String playerNickname;
     private int currentLevel = 1;
-    private String levelMessage = "";
     private String scoreSaveStatus = "";
     private boolean defaultKeysEnabled = true;
-    private String battleMessage = "";
-    private final Timer battleMessageTimer;
-    private static final int COMBO_EFFECT_MS = 900;
-    private final Timer comboTimer;
-    private int previousCombo = 0;
-    private int comboShown = 0;
-    private long comboStartTime = 0;
     private boolean battleMode = false;
     private String pauseReason = "잠시 쉬어 가세요";
     private final Set<Integer> pressedKeys = new HashSet<>();
@@ -70,11 +61,6 @@ public class Board extends JPanel implements ActionListener {
         void onGameOver(int score, int linesRemoved, int maxCombo, int elapsedSeconds);
     }
 
-
-    private final Timer lineFlashTimer;
-    private int flashRow = -1;
-
-
     public Board(JLabel statusbar, SidePanel sidePanel) {
         this(statusbar, sidePanel, false);
     }
@@ -88,6 +74,7 @@ public class Board extends JPanel implements ActionListener {
         this.playerNickname = ScoreManager.getNickname();
         aiAssist = new ClassicAiAssist(engine, this::updateView);
         hud = new BoardHud(statusbar, sidePanel, engine, aiAssist);
+        effects = new BoardEffects(engine, this::repaint);
 
         timer = new Timer(400, this);
         clockTimer = new Timer(1000, e -> {
@@ -96,30 +83,6 @@ public class Board extends JPanel implements ActionListener {
                 return;
             elapsedSeconds++;
             hud.showElapsedSeconds(elapsedSeconds);
-        });
-        levelTimer = new Timer(1500, e -> {
-            levelMessage = "";
-            repaint();
-        });
-        levelTimer.setRepeats(false);
-        // 줄 삭제 플래시를 잠깐 보여주는 타이머
-        lineFlashTimer = new Timer(120, e -> {
-            flashRow = -1;
-            repaint();
-        });
-        lineFlashTimer.setRepeats(false);
-        battleMessageTimer = new Timer(3000, e -> {
-            battleMessage = "";
-            repaint();
-        });
-        battleMessageTimer.setRepeats(false);
-        // 이펙트 16ms 간격으로 다시그림
-        comboTimer = new Timer(16, e -> {
-            if (System.currentTimeMillis() - comboStartTime >= COMBO_EFFECT_MS) {
-                comboShown = 0;
-                ((Timer) e.getSource()).stop();
-            }
-            repaint();
         });
         addKeyListener(new TAdapter());
         registerKeyActions();
@@ -301,14 +264,11 @@ public class Board extends JPanel implements ActionListener {
     public void start() {
         stop();
         clearPressedKeys();
-        previousLinesRemoved = 0;
+        effects.reset();
         wasStarted = false;
         currentLevel = 1;
-        battleMessage = "";
         if (engine.isPaused()) engine.pause();
         elapsedSeconds = 0;
-        previousCombo = 0;
-        comboShown = 0;
         isStopped = false;
         aiAssist.reset();
         engine.start();
@@ -320,16 +280,11 @@ public class Board extends JPanel implements ActionListener {
 
     public void stop() {
         aiAssist.stop();
-        comboTimer.stop();
         isStopped = true;
         clearPressedKeys();
         timer.stop();
         clockTimer.stop();
-        levelTimer.stop();
-        battleMessageTimer.stop();
-        levelMessage = "";
-        lineFlashTimer.stop();
-        flashRow = -1;
+        effects.stop();
     }
 
     public void setGameOverListener(GameOverListener listener) {
@@ -346,8 +301,7 @@ public class Board extends JPanel implements ActionListener {
 
         if (newLevel != currentLevel) {
             currentLevel = newLevel;
-            levelMessage = "LEVEL " + currentLevel;
-            levelTimer.restart();
+            effects.showLevel(currentLevel);
         }
 
         if (battleMode) {
@@ -368,23 +322,8 @@ public class Board extends JPanel implements ActionListener {
         }
 
         int currentLinesRemoved = engine.getNumLinesRemoved();
-        if (currentLinesRemoved > previousLinesRemoved) {
-            SoundManager.playLineClear();
-
-            // 방금 삭제된 줄을 짧게 번쩍이게 표시
-            flashRow = engine.getLastClearedRow();
-            lineFlashTimer.restart();
-        }
-        previousLinesRemoved = currentLinesRemoved;
-
-        // 콤보 2 이상 이펙트
-        int combo = engine.getCombo();
-        if (combo >= 2 && combo > previousCombo) {
-            comboShown = combo;
-            comboStartTime = System.currentTimeMillis();
-            comboTimer.restart();
-        }
-        previousCombo = combo;
+        effects.updateLineClear(currentLinesRemoved);
+        effects.updateCombo();
 
         if (wasStarted && !engine.isStarted()) {
             aiAssist.stop();
@@ -436,26 +375,26 @@ public class Board extends JPanel implements ActionListener {
             drawPieces(graphics, left, top, size);
 
             // 줄 삭제 순간 흰색 플래시 표시
-            if (flashRow >= 0) {
+            if (effects.flashRow() >= 0) {
                 graphics.setColor(new java.awt.Color(255, 255, 255, 180));
-                int screenY = top + (BOARD_HEIGHT - 1 - flashRow) * size;
+                int screenY = top + (BOARD_HEIGHT - 1 - effects.flashRow()) * size;
                 graphics.fillRect(left, screenY, BOARD_WIDTH * size, size);
             }
             if (engine.isFogActive()) {
                 drawFog(graphics, left, top, size);
             }
 
-            if (!battleMessage.isEmpty()) {
+            if (!effects.battleMessage().isEmpty()) {
                 drawBattleMessage(graphics, left, top, size);
             }
-            if (comboShown >= 2) {
+            if (effects.comboShown() >= 2) {
                 drawComboEffect(graphics, left, top, size);
             }
             if (engine.isPaused()) {
                 drawOverlay(graphics, left, top, size, "PAUSED", GameSettings.keyName(GameSettings.getPauseKey()) + " / ESC · 계속하기");
             } else if (!engine.isStarted()) {
                 drawOverlay(graphics, left, top, size, "GAME OVER", "결과 창에서 다시 도전하세요");
-            } else if (!levelMessage.isEmpty()) {
+            } else if (!effects.levelMessage().isEmpty()) {
                 drawLevelNotice(graphics, left, top, size);
             }
         } finally {
@@ -465,11 +404,11 @@ public class Board extends JPanel implements ActionListener {
 
     // 콤보 이펙트
     private void drawComboEffect(Graphics2D g, int left, int top, int size) {
-        long elapsed = System.currentTimeMillis() - comboStartTime;
-        float t = Math.min(1f, elapsed / (float) COMBO_EFFECT_MS); // 콤보 이미지 지속시간
+        float t = effects.comboProgress(); // 콤보 이미지 지속시간
         float alpha = t < 0.6f ? 1f : 1f - (t - 0.6f) / 0.4f;      // 서서히 사라지게
 
         // 콤보별 색상 주황,금,보라
+        int comboShown = effects.comboShown();
         Color color = comboShown >= 4 ? Style.PINK : comboShown == 3 ? Style.GOLD : Style.ACCENT;
 
         Graphics2D effect = (Graphics2D) g.create();
@@ -590,6 +529,7 @@ public class Board extends JPanel implements ActionListener {
         g.setFont(Style.DISPLAY_FONT.deriveFont((float) (size * 1.1)));
         g.setColor(Style.GOLD);
 
+        String battleMessage = effects.battleMessage();
         int textWidth = g.getFontMetrics().stringWidth(battleMessage);
         g.drawString(battleMessage, centerX - textWidth / 2, centerY);
     }
@@ -649,8 +589,7 @@ public class Board extends JPanel implements ActionListener {
     }
 
     public void showBattleMessage(String message) {
-        battleMessage = message;
-        battleMessageTimer.restart();
+        effects.showBattleMessage(message);
         repaint();
     }
 
