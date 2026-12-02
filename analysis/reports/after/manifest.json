@@ -1,0 +1,189 @@
+﻿{
+    "commit":  "bfcb8540c575818477a199d751e781df9b3962f0",
+    "workingTree":  [
+                        " M tetris2026.iml",
+                        "?? analysis/reports/after/"
+                    ],
+    "measuredAt":  "2026-12-02T00:28:08.3400914+09:00",
+    "sourceScope":  "src/**/*.java only; tests excluded",
+    "sourceFiles":  40,
+    "classRows":  121,
+    "java":  [
+                 "java.exe : java version \"26.0.1\" 2026-04-21",
+                 "At C:\\se\\coding\\Tetris\\Tetris\\scripts\\analyze.ps1:9 char:5",
+                 "+     \u0026 java @JavaArgs \u003e $LogPath 2\u003e\u00261",
+                 "+     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+                 "    + CategoryInfo          : NotSpecified: (java version \"26.0.1\" 2026-04-21:String) [], RemoteException",
+                 "    + FullyQualifiedErrorId : NativeCommandError",
+                 " ",
+                 "Java(TM) SE Runtime Environment (build 26.0.1+8-34)",
+                 "Java HotSpot(TM) 64-Bit Server VM (build 26.0.1+8-34, mixed mode, sharing)"
+             ],
+    "compileRelease":  17,
+    "spotbugs":  "4.10.5; effort=max; threshold=low (all priorities)",
+    "ck":  "0.7.0; useJars=false; partition=0; variablesAndFields=false",
+    "highPriorityFindings":  0,
+    "totalFindings":  122,
+    "sourceHashes":  [
+                         {
+                             "path":  "src\\backend\\ai\\AiDifficulty.java",
+                             "sha256":  "A7D429EC2C7DABD844B5F3D04D976AB0309B22DF4EBB8F0736C5C7D68742C7F0"
+                         },
+                         {
+                             "path":  "src\\backend\\ai\\AiMatchClient.java",
+                             "sha256":  "F73B70FB6A6FCC20028129B9C3209A314AFA698929731BC77D506AC55AC2E85C"
+                         },
+                         {
+                             "path":  "src\\backend\\ai\\MatchFrame.java",
+                             "sha256":  "81C3AE096252BD4095F2040E8E203FDB8FC7A22B696A394F663205B478DCC562"
+                         },
+                         {
+                             "path":  "src\\backend\\network\\ConnectionTestServer.java",
+                             "sha256":  "269DCF58DAF8DBE56819E41EB11E44C6602BA8504C4E838027B42A0FE92099CE"
+                         },
+                         {
+                             "path":  "src\\backend\\network\\OnlineMatchService.java",
+                             "sha256":  "3402046A113ED9CD1EC92FA56B75B1E50AF0B57C9239B78C4AB011B303412766"
+                         },
+                         {
+                             "path":  "src\\backend\\network\\ScoreServer.java",
+                             "sha256":  "78659BF3EF4B6F6EBE5C4EBC0FD55AB66E0A0B48C3F9EA0B8195BE672C293BBF"
+                         },
+                         {
+                             "path":  "src\\backend\\score\\ScoreRepository.java",
+                             "sha256":  "512DE093E03B0C9115006BFDBD3E0B09DAB054728DDD3D71799A280EBF7B1619"
+                         },
+                         {
+                             "path":  "src\\frontend\\BlockPainter.java",
+                             "sha256":  "AC4A4924109D0DE85B3E9ECB564E47DD8DDFB57A34DB65FEFB3AD91EDDFC8E16"
+                         },
+                         {
+                             "path":  "src\\frontend\\Board.java",
+                             "sha256":  "1FE3DD144C673477033EC154BB171B25E272B0F1FF98CD52A405DE53835846DD"
+                         },
+                         {
+                             "path":  "src\\frontend\\GameOverDialog.java",
+                             "sha256":  "8C8B01BBCCB234B7A6CEF8AA0F423B0487984DC75E26B6EBF58B37A72B56E230"
+                         },
+                         {
+                             "path":  "src\\frontend\\GameSettings.java",
+                             "sha256":  "834961B5ED2CAD2EB6FF41584FB86656CDDDDBE680121666626AB94DCAECF9F3"
+                         },
+                         {
+                             "path":  "src\\frontend\\ItemSprites.java",
+                             "sha256":  "20B51E8960E815EE4F2CFD832C670D627BC06F44177BACCBC3EC007BDE8340D7"
+                         },
+                         {
+                             "path":  "src\\frontend\\LineClearFlash.java",
+                             "sha256":  "E62ABB9124054D803DCD313898B92F936AC6C856AF35AB8C8EDCFFECB04A6A4E"
+                         },
+                         {
+                             "path":  "src\\frontend\\Main.java",
+                             "sha256":  "FC26E877ED50B9E2E3C6DE07802510B672AE0EC4FFD0FBAA1C6B9BC934DE2388"
+                         },
+                         {
+                             "path":  "src\\frontend\\Resolution.java",
+                             "sha256":  "FC93885C9F377F8A6B62B06270B2C4B004E2C3AAF09746876FCCEDB36E3DA581"
+                         },
+                         {
+                             "path":  "src\\frontend\\ScoreManager.java",
+                             "sha256":  "7E2BFF6BBDE65076BEA511572327BC816BC4AC08BACE497E50476A664D7DD067"
+                         },
+                         {
+                             "path":  "src\\frontend\\Shape.java",
+                             "sha256":  "A8A92AF06339E857774CBC40019ABFD1A59634ADDF5E4427CAF3E3440905943D"
+                         },
+                         {
+                             "path":  "src\\frontend\\SidePanel.java",
+                             "sha256":  "D999C327EBC7DE1769BF417C302EA6D931CF88E1BDB4A2CB47DE3113EC4BC617"
+                         },
+                         {
+                             "path":  "src\\frontend\\SoundManager.java",
+                             "sha256":  "97595648FCF8DA3D36CF3583AB45F98F1E632402DFA8C752F03931F34040E59E"
+                         },
+                         {
+                             "path":  "src\\frontend\\Tetris.java",
+                             "sha256":  "35C7011BCA4C45971F6F4994D98F0635F5D5A158620FD8CC29C600C82D9AC772"
+                         },
+                         {
+                             "path":  "src\\frontend\\Tetrominoes.java",
+                             "sha256":  "95BC1739303DCAB39A57555889C66BD2803A25C832B53EB88D70DDA95FDCB055"
+                         },
+                         {
+                             "path":  "src\\frontend\\TwoPlayerTetris.java",
+                             "sha256":  "62066FB7E3C96757C3DAF2599B2F010AAA0F2C874C41A67B54D180BC84E5E4EB"
+                         },
+                         {
+                             "path":  "src\\frontend\\ai\\AiMatchWindow.java",
+                             "sha256":  "F86C810469BAA7284FD8E28D7D80AF7708D388304057AC3467A8D7BA0675B07B"
+                         },
+                         {
+                             "path":  "src\\frontend\\ai\\ClassicAiAssist.java",
+                             "sha256":  "E95E8C6ADCD8CB254180982035919D2FBC2780F29B8FD681FB7243EA6A49F397"
+                         },
+                         {
+                             "path":  "src\\frontend\\ai\\FramePacer.java",
+                             "sha256":  "087BD682EC5F7DE38AE7ED059F45990BE2FB1761BBB87FF3458E332278C85F87"
+                         },
+                         {
+                             "path":  "src\\frontend\\engine\\GameEngine.java",
+                             "sha256":  "A38E0144252ACEEA8D31569DA80C6043F3035A4BB30D1E1ED38A2C526CA4D8EB"
+                         },
+                         {
+                             "path":  "src\\frontend\\network\\ConnectionTestClient.java",
+                             "sha256":  "2D3081B511DD64B761FEF9C994EF26E308502AF58A87384685E39E5CB5C03598"
+                         },
+                         {
+                             "path":  "src\\frontend\\network\\OnlineClient.java",
+                             "sha256":  "EE7FEEF71E7107C393DF4B1D81060AE26B76469826BDB1C3EDD6830220F10572"
+                         },
+                         {
+                             "path":  "src\\frontend\\network\\ScoreClient.java",
+                             "sha256":  "DBE6CB038C95E3381CCD0F179A8728C0B959A01566C2414E0CDA3370752384CB"
+                         },
+                         {
+                             "path":  "src\\frontend\\online\\OnlineMatchWindow.java",
+                             "sha256":  "BFCBDC601C7CA9B9C553ACB3CAD5E1BDC59B861D6CDE25C6D240632253D03CB1"
+                         },
+                         {
+                             "path":  "src\\frontend\\online\\OnlineSession.java",
+                             "sha256":  "510CDEE03551A8BB425B784D6EFFB3E571FF3F2CB907C21DC90D636DD0A8D21D"
+                         },
+                         {
+                             "path":  "src\\frontend\\score\\LocalScoreStore.java",
+                             "sha256":  "9B441776FE3C253ABFD1F0456CBAFE25C06FA4B6C14755C7701DB852ECA0C0D3"
+                         },
+                         {
+                             "path":  "src\\frontend\\style\\Style.java",
+                             "sha256":  "2C12A636B9D4C90CFE75B260956DD8C68BDA33600A5D247502F5D9B35E8D2E50"
+                         },
+                         {
+                             "path":  "src\\frontend\\ui\\ModeCard.java",
+                             "sha256":  "AA6AB280045124317F5B74EE240C9AD52F05E57A93BC339CD994A4B24FC05E14"
+                         },
+                         {
+                             "path":  "src\\frontend\\ui\\PixelLogo.java",
+                             "sha256":  "A53FC00BDF69E8FD0F726A71F83157C04B80D68DECAEDDFED6B84316C42676ED"
+                         },
+                         {
+                             "path":  "src\\frontend\\ui\\SettingsPanel.java",
+                             "sha256":  "05E98D01DE90C0BC0CC41E0CF192043CF753D88F0A00812A7F4973255A231D1B"
+                         },
+                         {
+                             "path":  "src\\shared\\ai\\AiAssistPlan.java",
+                             "sha256":  "9E8F0B089C133898B1CD6C2F4720FB30FD82EE4189043667CA7A1BEA25F5596D"
+                         },
+                         {
+                             "path":  "src\\shared\\ai\\AiAssistState.java",
+                             "sha256":  "738C2B2BD897F6033DD3921D830E148CDD081C2E0BDB1C975B1C73E067996B5F"
+                         },
+                         {
+                             "path":  "src\\shared\\network\\OnlineFrame.java",
+                             "sha256":  "0906444F80BAFFAC3638EADA93B263619600FB58048026176100F9364312924C"
+                         },
+                         {
+                             "path":  "src\\shared\\score\\ScoreMode.java",
+                             "sha256":  "112AD56AE1C03EED70A381CB29C8384828E3DE3268E3EED0508B1B27FAAB2242"
+                         }
+                     ]
+}

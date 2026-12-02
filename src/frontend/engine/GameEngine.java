@@ -11,6 +11,12 @@ import java.util.Queue;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.io.OutputStreamWriter;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 
 // 화면과 독립적으로 게임 상태와 블록 이동, 충돌, 줄 제거를 관리
 public class GameEngine {
@@ -59,6 +65,8 @@ public class GameEngine {
     private boolean pendingBombItem = false;
 	private int numLinesRemoved = 0;
 	private int score = 0;
+	private int classicHighScore = 0;
+	private int itemModeHighScore = 0;
 	private int combo = 0;
     private int maxCombo = 0;
 	private int curX = 0;
@@ -537,12 +545,7 @@ public class GameEngine {
             case BOTTOM_CLEAR:
                 break;
             case ROTATION_LOCK:
-                if (battleItemMode) {
-                    pendingBattleItems.offer(ItemType.ROTATION_LOCK);
-                } else {
-                    rotationLockRemaining += 2;
-                    rotationLocked = true;
-                }
+                applyRotationLock();
                 break;
 
             case SCORE_BOOST:
@@ -552,17 +555,30 @@ public class GameEngine {
                 clearSameShape(removedItemShape);
                 break;
             case FOG:
-            if (battleItemMode) {
-                pendingBattleItems.offer(ItemType.FOG);
-            } else {
-                fogRemaining += FOG_PIECES;
-                fogActive = true;
-            }
-            break;
+                applyFog();
+                break;
 
             default:
                 break;
         }
+    }
+
+    private void applyRotationLock() {
+        if (battleItemMode) {
+            pendingBattleItems.offer(ItemType.ROTATION_LOCK);
+            return;
+        }
+        rotationLockRemaining += 2;
+        rotationLocked = true;
+    }
+
+    private void applyFog() {
+        if (battleItemMode) {
+            pendingBattleItems.offer(ItemType.FOG);
+            return;
+        }
+        fogRemaining += FOG_PIECES;
+        fogActive = true;
     }
 
     public boolean isItemCell(int x, int y) {
