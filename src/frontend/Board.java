@@ -22,7 +22,7 @@ import frontend.engine.GameEngine;
 import frontend.ai.ClassicAiAssist;
 import frontend.style.Style;
 
-// 게임 입력과 타이머를 엔진에 전달하고, 현재 상태를 화면에 표시
+// 게임 진행 조율: 입력과 타이머를 엔진에 전달하고, 표시,그리기,이펙트는 각 담당 클래스에 맡김
 public class Board extends JPanel implements ActionListener {
 
     final static int BOARD_WIDTH = GameEngine.BOARD_WIDTH;
@@ -92,20 +92,6 @@ public class Board extends JPanel implements ActionListener {
             return;
         engine.tick();
         updateView();
-    }
-
-    int squareSize() {
-        int byWidth = getWidth() / BOARD_WIDTH;
-        int byHeight = getHeight() / BOARD_HEIGHT;
-        return Math.min(byWidth, byHeight);
-    }
-
-    int boardLeft() {
-        return (getWidth() - BOARD_WIDTH * squareSize()) / 2;
-    }
-
-    int boardTop() {
-        return (getHeight() - BOARD_HEIGHT * squareSize()) / 2;
     }
 
     public void disableDefaultKeys() {
@@ -366,15 +352,13 @@ public class Board extends JPanel implements ActionListener {
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
 
-        int size = squareSize();
-        if (size <= 0)
+        BoardLayout layout = BoardLayout.fit(getWidth(), getHeight());
+        if (layout.size <= 0)
             return;
 
-        int left = boardLeft();
-        int top = boardTop();
         Graphics2D graphics = (Graphics2D) g.create();
         try {
-            painter.paint(graphics, left, top, size, currentLevel);
+            painter.paint(graphics, layout, currentLevel);
         } finally {
             graphics.dispose();
         }
