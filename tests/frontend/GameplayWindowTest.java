@@ -89,7 +89,7 @@ public final class GameplayWindowTest {
 
     private static void verifyResultDialog() throws Exception {
         final int[] actions = { 0, 0 };
-        GameOverDialog result = new GameOverDialog(null, 12345, 24, 4, 97,
+        GameOverDialog result = new GameOverDialog(null, new GameResult(12345, 24, 4, 97),
                 () -> actions[0]++, () -> actions[1]++);
         require(result.isModal(), "결과 화면 집중 유지");
         require(result.getRootPane().getDefaultButton() != null, "Enter 기본 재시작 버튼");
@@ -98,7 +98,7 @@ public final class GameplayWindowTest {
         restart.doClick();
         restart.doClick();
         require(actions[0] == 1, "재시작 중복 클릭 방지");
-        GameOverDialog menuResult = new GameOverDialog(null, 0, 0, 0, 0,
+        GameOverDialog menuResult = new GameOverDialog(null, new GameResult(0, 0, 0, 0),
                 () -> actions[0]++, () -> actions[1]++);
         Object action = menuResult.getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
                 .get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
