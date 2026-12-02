@@ -4,7 +4,7 @@ import javax.swing.Timer;
 
 import frontend.engine.GameEngine;
 
-// Board에 있던 이펙트 필드 12개와 타이머 4개 분리
+// Board에 있던 이펙트 필드 12개 분리
 final class BoardEffects {
     private static final int COMBO_EFFECT_MS = 900;
 
@@ -102,7 +102,6 @@ final class BoardEffects {
         flashRow = -1;
     }
 
-    // 그리기용 값 (Board의 그리기 메서드가 읽음)
     String levelMessage() { return levelMessage; }
     String battleMessage() { return battleMessage; }
     int flashRow() { return flashRow; }

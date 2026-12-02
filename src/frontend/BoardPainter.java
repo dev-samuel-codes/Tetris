@@ -10,8 +10,8 @@ import java.awt.RenderingHints;
 import frontend.engine.GameEngine;
 import frontend.style.Style;
 
-// 게임판(격자, 블록, 고스트, 이펙트, 오버레이) 그리기 기능 클래스
-// Board의 paintComponent()와 draw 메서드들을 분리
+// 게임판(격자, 블록, 고스트, 이펙트, 오버레이)을 그리는 클래스
+// Board의 paintComponent()와 draw 메서드들 분리
 final class BoardPainter {
     private static final int BOARD_WIDTH = Board.BOARD_WIDTH;
     private static final int BOARD_HEIGHT = Board.BOARD_HEIGHT;
@@ -24,40 +24,38 @@ final class BoardPainter {
         this.effects = effects;
     }
 
-    // Board의 paintComponent()에 있던 그리기 순서를 그대로 옮김
-    void paint(Graphics2D graphics, int left, int top, int size, int currentLevel) {
+    void paint(Graphics2D graphics, BoardLayout layout, int currentLevel) {
         graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        drawGrid(graphics, left, top, size);
-        drawPieces(graphics, left, top, size);
+        drawGrid(graphics, layout);
+        drawPieces(graphics, layout);
 
         // 줄 삭제 순간 흰색 플래시 표시
         if (effects.flashRow() >= 0) {
             graphics.setColor(new java.awt.Color(255, 255, 255, 180));
-            int screenY = top + (BOARD_HEIGHT - 1 - effects.flashRow()) * size;
-            graphics.fillRect(left, screenY, BOARD_WIDTH * size, size);
+            graphics.fillRect(layout.left, layout.cellY(effects.flashRow()), layout.width(), layout.size);
         }
         if (engine.isFogActive()) {
-            drawFog(graphics, left, top, size);
+            drawFog(graphics, layout);
         }
 
         if (!effects.battleMessage().isEmpty()) {
-            drawBattleMessage(graphics, left, top, size);
+            drawBattleMessage(graphics, layout);
         }
         if (effects.comboShown() >= 2) {
-            drawComboEffect(graphics, left, top, size);
+            drawComboEffect(graphics, layout);
         }
         if (engine.isPaused()) {
-            drawOverlay(graphics, left, top, size, "PAUSED", GameSettings.keyName(GameSettings.getPauseKey()) + " / ESC · 계속하기");
+            drawOverlay(graphics, layout, "PAUSED", GameSettings.keyName(GameSettings.getPauseKey()) + " / ESC · 계속하기");
         } else if (!engine.isStarted()) {
-            drawOverlay(graphics, left, top, size, "GAME OVER", "결과 창에서 다시 도전하세요");
+            drawOverlay(graphics, layout, "GAME OVER", "결과 창에서 다시 도전하세요");
         } else if (!effects.levelMessage().isEmpty()) {
-            drawLevelNotice(graphics, left, top, size, currentLevel);
+            drawLevelNotice(graphics, layout, currentLevel);
         }
     }
 
     // 콤보 이펙트
-    private void drawComboEffect(Graphics2D g, int left, int top, int size) {
+    private void drawComboEffect(Graphics2D g, BoardLayout layout) {
         float t = effects.comboProgress(); // 콤보 이미지 지속시간
         float alpha = t < 0.6f ? 1f : 1f - (t - 0.6f) / 0.4f;      // 서서히 사라지게
 
@@ -68,10 +66,10 @@ final class BoardPainter {
         Graphics2D effect = (Graphics2D) g.create();
         try {
             effect.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, alpha)));
-            effect.setFont(Style.DISPLAY_FONT.deriveFont(size * 1.1f));
+            effect.setFont(Style.DISPLAY_FONT.deriveFont(layout.size * 1.1f));
             String text = "COMBO x" + comboShown;
-            int centerX = left + BOARD_WIDTH * size / 2;
-            int baselineY = top + BOARD_HEIGHT * size / 2;
+            int centerX = layout.centerX();
+            int baselineY = layout.centerY();
 
             effect.setColor(Style.BOARD_BACKGROUND);
             drawCentered(effect, text, centerX + 2, baselineY + 2);
@@ -84,8 +82,11 @@ final class BoardPainter {
 
     // 안개 아이템 : 보드 위쪽 가림, 경계는 1칸마다 흐리게 품
     private static final int FOG_ROWS = 8;
-    private void drawFog(Graphics2D g, int left, int top, int size) {
-        int width = BOARD_WIDTH * size;
+    private void drawFog(Graphics2D g, BoardLayout layout) {
+        int left = layout.left;
+        int top = layout.top;
+        int size = layout.size;
+        int width = layout.width();
         int fogHeight = FOG_ROWS * size;
         Color fog = new Color(0x5A, 0x60, 0x6E);
         int fogAlpha = 225;
@@ -110,32 +111,33 @@ final class BoardPainter {
                 top + fogHeight / 2 + metrics.getAscent() / 2);
     }
 
-    private void drawGrid(Graphics2D g, int left, int top, int size) {
-        int width = BOARD_WIDTH * size;
-        int height = BOARD_HEIGHT * size;
+    private void drawGrid(Graphics2D g, BoardLayout layout) {
+        int width = layout.width();
+        int height = layout.height();
         g.setColor(Style.BOARD_BACKGROUND);
-        g.fillRect(left, top, width, height);
+        g.fillRect(layout.left, layout.top, width, height);
         g.setColor(Style.BOARD_GRID);
         for (int x = 1; x < BOARD_WIDTH; x++)
-            g.drawLine(left + x * size, top, left + x * size, top + height - 1);
+            g.drawLine(layout.cellX(x), layout.top, layout.cellX(x), layout.top + height - 1);
         for (int y = 1; y < BOARD_HEIGHT; y++)
-            g.drawLine(left, top + y * size, left + width - 1, top + y * size);
+            g.drawLine(layout.left, layout.top + y * layout.size, layout.left + width - 1, layout.top + y * layout.size);
         g.setColor(Style.BOARD_BORDER);
-        g.drawRect(left, top, width - 1, height - 1);
+        g.drawRect(layout.left, layout.top, width - 1, height - 1);
     }
 
-    private void drawPieces(Graphics2D g, int left, int top, int size) {
+    private void drawPieces(Graphics2D g, BoardLayout layout) {
         // 현재 블록이 착지할 위치를 반투명하게 표시 (안개아이템 시 제외)
         if (!engine.isFogActive() && engine.getCurrentShape() != Tetrominoes.NoShape) {
-            drawGhostPiece(g, left, top, size);
+            drawGhostPiece(g, layout);
         }
 
         for (int i = 0; i < BOARD_HEIGHT; ++i) {
-            for (int j = 0; j < BOARD_WIDTH; ++j) {
-                Tetrominoes shape = engine.shapeAt(j, BOARD_HEIGHT - i - 1);
+            int row = BOARD_HEIGHT - i - 1;
+            for (int col = 0; col < BOARD_WIDTH; ++col) {
+                Tetrominoes shape = engine.shapeAt(col, row);
                 if (shape != Tetrominoes.NoShape) {
-                    BlockPainter.drawSquare(g, left + j * size, top + i * size, size,
-                            shape, engine.getItemTypeAt(j, BOARD_HEIGHT - i - 1));
+                    BlockPainter.drawSquare(g, layout.cellX(col), layout.cellY(row), layout.size,
+                            shape, engine.getItemTypeAt(col, row));
                 }
             }
         }
@@ -144,8 +146,8 @@ final class BoardPainter {
             for (int i = 0; i < 4; ++i) {
                 int x = engine.getCurrentX() + engine.getPieceX(i);
                 int y = engine.getCurrentY() - engine.getPieceY(i);
-                BlockPainter.drawSquare(g, left + x * size, top + (BOARD_HEIGHT - y - 1) * size,
-                        size, engine.getCurrentShape(),
+                BlockPainter.drawSquare(g, layout.cellX(x), layout.cellY(y),
+                        layout.size, engine.getCurrentShape(),
                         engine.isCurrentPieceItem() && i == engine.getCurrentItemCellIndex()
                                 ? engine.getCurrentItemType() : null);
             }
@@ -153,7 +155,7 @@ final class BoardPainter {
     }
 
     // 현재 블록이 착지할 위치에 고스트 피스 표시
-    private void drawGhostPiece(Graphics2D g, int left, int top, int size) {
+    private void drawGhostPiece(Graphics2D g, BoardLayout layout) {
         int ghostY = engine.getGhostY();
         Graphics2D ghostGraphics = (Graphics2D) g.create();
         try {
@@ -166,9 +168,9 @@ final class BoardPainter {
 
                 BlockPainter.drawSquare(
                         ghostGraphics,
-                        left + x * size,
-                        top + (BOARD_HEIGHT - y - 1) * size,
-                        size,
+                        layout.cellX(x),
+                        layout.cellY(y),
+                        layout.size,
                         engine.getCurrentShape());
             }
         } finally {
@@ -176,23 +178,22 @@ final class BoardPainter {
         }
     }
 
-    private void drawBattleMessage(Graphics2D g, int left, int top, int size) {
-        int centerX = left + BOARD_WIDTH * size / 2;
-        int centerY = top + BOARD_HEIGHT * size / 2;
-
-        g.setFont(Style.DISPLAY_FONT.deriveFont((float) (size * 1.1)));
+    private void drawBattleMessage(Graphics2D g, BoardLayout layout) {
+        g.setFont(Style.DISPLAY_FONT.deriveFont((float) (layout.size * 1.1)));
         g.setColor(Style.GOLD);
 
         String battleMessage = effects.battleMessage();
         int textWidth = g.getFontMetrics().stringWidth(battleMessage);
-        g.drawString(battleMessage, centerX - textWidth / 2, centerY);
+        g.drawString(battleMessage, layout.centerX() - textWidth / 2, layout.centerY());
     }
 
-    private void drawOverlay(Graphics2D g, int left, int top, int size, String title, String description) {
+    private void drawOverlay(Graphics2D g, BoardLayout layout, String title, String description) {
+        int left = layout.left;
+        int size = layout.size;
         g.setColor(Style.OVERLAY);
-        g.fillRect(left, top, BOARD_WIDTH * size, BOARD_HEIGHT * size);
-        int centerX = left + BOARD_WIDTH * size / 2;
-        int centerY = top + BOARD_HEIGHT * size / 2;
+        g.fillRect(left, layout.top, layout.width(), layout.height());
+        int centerX = layout.centerX();
+        int centerY = layout.centerY();
         int panelX = left + size / 2;
         int panelY = centerY - size * 4;
         g.setColor(Style.PANEL);
@@ -222,8 +223,11 @@ final class BoardPainter {
         }
     }
 
-    private void drawLevelNotice(Graphics2D g, int left, int top, int size, int currentLevel) {
-        int centerX = left + BOARD_WIDTH * size / 2;
+    private void drawLevelNotice(Graphics2D g, BoardLayout layout, int currentLevel) {
+        int left = layout.left;
+        int top = layout.top;
+        int size = layout.size;
+        int centerX = layout.centerX();
         g.setColor(Style.OVERLAY);
         g.fillRect(left + size / 2, top + size, size * 9, size * 3);
         g.setColor(Style.BORDER);
