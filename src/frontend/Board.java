@@ -76,8 +76,7 @@ public class Board extends JPanel implements ActionListener {
 
         timer = new Timer(400, this);
         clockTimer = new Timer(1000, e -> {
-            if (isStopped || !engine.isStarted() || engine.isPaused()
-                    || (aiAssist.isBusy() && !aiAssist.isUsed()))
+            if (!currentState().countsTime())
                 return;
             elapsedSeconds++;
             hud.showElapsedSeconds(elapsedSeconds);
@@ -144,13 +143,22 @@ public class Board extends JPanel implements ActionListener {
         firePropertyChange("paused", previous, engine.isPaused());
     }
 
+    // 현재 상태 확인
+    // 확인 순서 = 기존 코드의 우선순위 (정지 > 종료 > 일시정지 > AI > 진행)
+    private BoardState currentState() {
+        if (isStopped) return BoardState.STOPPED;
+        if (!engine.isStarted()) return BoardState.ENDED;
+        if (engine.isPaused()) return BoardState.PAUSED;
+        if (aiAssist.isBusy()) return aiAssist.isUsed() ? BoardState.AI_PLAYING : BoardState.AI_PREPARING;
+        return BoardState.PLAYING;
+    }
+
     public boolean isRunning() {
-        return !isStopped && engine.isStarted();
+        return currentState().isRunning();
     }
 
     private boolean canPlay() {
-        return !isStopped && !aiAssist.isBusy() && engine.isStarted() && !engine.isPaused()
-                && engine.getCurrentShape() != Tetrominoes.NO_SHAPE;
+        return currentState() == BoardState.PLAYING && engine.getCurrentShape() != Tetrominoes.NO_SHAPE;
     }
 
     public void actionPerformed(ActionEvent e) {
@@ -305,15 +313,11 @@ public class Board extends JPanel implements ActionListener {
     }
 
     private void updateTimers() {
-        if (!isStopped && engine.isStarted() && !engine.isPaused()) {
-            if (aiAssist.isBusy()) timer.stop();
-            else timer.start();
-            if (aiAssist.isBusy() && !aiAssist.isUsed()) clockTimer.stop();
-            else clockTimer.start();
-        } else {
-            timer.stop();
-            clockTimer.stop();
-        }
+        BoardState state = currentState();
+        if (state.dropsBlocks()) timer.start();
+        else timer.stop();
+        if (state.countsTime()) clockTimer.start();
+        else clockTimer.stop();
     }
 
     private void updateDropSpeed() {
