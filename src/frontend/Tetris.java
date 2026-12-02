@@ -188,14 +188,13 @@ public class Tetris extends JFrame {
 	}
 
 	// 게임 결과 창 표시
-	// GameOver 다음 결과창
-	private void showGameOver(int score, int linesRemoved, int maxCombo, int elapsedSeconds) {
+	// GameOver 다음 결과
+	private void showGameOver(GameResult result) {
 		SwingUtilities.invokeLater(() -> {
 			if (!isDisplayable())
 				return;
             pauseButton.setEnabled(false);
-			gameOverDialog = new GameOverDialog(this, score, linesRemoved, maxCombo, elapsedSeconds,
-					this::restartGame, this::returnToMenu);
+			gameOverDialog = new GameOverDialog(this, result, this::restartGame, this::returnToMenu);
 			gameOverDialog.setVisible(true);
 		});
 	}
