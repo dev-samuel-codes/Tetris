@@ -137,12 +137,14 @@ public class Main extends JFrame {
         // 닉네임이 저장되기 전에는 싱글 게임을 시작하지 않음
         classicButton.setEnabled(!playerName.isEmpty());
         classicButton.setToolTipText(playerName.isEmpty() ? "닉네임을 적용하면 게임을 시작할 수 있습니다." : "클래식 게임 시작");
-        classicButton.addActionListener(e -> openGameWindow(new Tetris(GameSettings.getResolution())));
+        classicButton.addActionListener(e ->
+                openGameWindow(new Tetris(GameSettings.getResolution())));
         ModeCard itemButton = new ModeCard("아이템", new String[] { "블록 속 아이템으로 만드는 반전", "폭탄 · 줄 제거 · 점수 보너스" }, "게임 시작", "닉네임 적용 후 시작",
                 Style.ITEM_BUTTON, Style.TEXT, Style.GREEN, 1);
         itemButton.setEnabled(!playerName.isEmpty());
         itemButton.setToolTipText(playerName.isEmpty() ? "닉네임을 적용하면 게임을 시작할 수 있습니다." : "아이템 게임 시작");
-        itemButton.addActionListener(e -> openGameWindow(new Tetris(GameSettings.getResolution(), "아이템")));
+        itemButton.addActionListener(e ->
+                openGameWindow(new Tetris(GameSettings.getResolution(), "아이템")));
         ModeCard multiplayerButton = new ModeCard("멀티플레이", new String[] { "함께할 때 더 짜릿한 점수 대결", "1PC 2인 · AI · 온라인" }, "모드 보기", "준비 중",
                 Style.MULTIPLAYER_BUTTON, Style.TEXT, Style.PINK, 2);
         multiplayerButton.addActionListener(e -> showMultiplayerMenu());
@@ -228,9 +230,12 @@ public class Main extends JFrame {
                 new String[] { "방 코드를 공유하고 친구 초대", "같은 블록 순서 · 1:1 점수 대결" },
                 "대기방 열기", "준비 중", Style.PANEL, Style.TEXT, Style.PINK, 2);
         // 구현된 대전 모드는 각각의 게임 화면으로 연결
-        twoPlayerButton.addActionListener(e -> openGameWindow(new TwoPlayerTetris()));
-        aiButton.addActionListener(e -> openGameWindow(new AiMatchWindow(GameSettings.getResolution())));
-        networkButton.addActionListener(e -> openGameWindow(new OnlineMatchWindow(GameSettings.getResolution())));
+        twoPlayerButton.addActionListener(e ->
+                openGameWindow(new TwoPlayerTetris()));
+        aiButton.addActionListener(e ->
+                openGameWindow(new AiMatchWindow(GameSettings.getResolution())));
+        networkButton.addActionListener(e ->
+                openGameWindow(new OnlineMatchWindow(GameSettings.getResolution())));
         modes.add(twoPlayerButton);
         modes.add(aiButton);
         modes.add(networkButton);
@@ -252,45 +257,11 @@ public class Main extends JFrame {
         JPanel content = transparent(new BorderLayout(0, 12));
         JLabel status = label("서버 랭킹을 불러오는 중입니다.", Style.MUTED_TEXT, Style.BODY_FONT);
         JPanel rankingHeader = transparent(new BorderLayout(0, 10));
-        JPanel modeTabs = transparent(new GridLayout(1, 2, 10, 0));
-        ButtonGroup modeGroup = new ButtonGroup();
-        for (ScoreMode tabMode : ScoreMode.values()) {
-            JToggleButton tab = new JToggleButton(tabMode.getDisplayName());
-            Style.applyButtonStyle(tab, Style.ACCENT, Style.PANEL);
-            tab.setSelected(tabMode == mode);
-            tab.getAccessibleContext().setAccessibleName(tabMode.getDisplayName() + " 랭킹");
-            tab.addActionListener(e -> {
-                if (tabMode != mode)
-                    showRankingMenu(tabMode, 0);
-            });
-            modeGroup.add(tab);
-            modeTabs.add(tab);
-        }
-        rankingHeader.add(modeTabs, BorderLayout.NORTH);
+        rankingHeader.add(createRankingTabs(mode), BorderLayout.NORTH);
         rankingHeader.add(status, BorderLayout.SOUTH);
-        JPanel table = Style.framedPanel(new BorderLayout(0, 0), Style.PANEL);
-        table.setBorder(BorderFactory.createEmptyBorder(16, 18, 12, 18));
-        JPanel headings = rankingColumns("순위", "닉네임", "최고 점수");
-        headings.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, Style.BORDER),
-                BorderFactory.createEmptyBorder(0, 8, 12, 8)));
-        table.add(headings, BorderLayout.NORTH);
-        JPanel rankingPanel = transparent(new GridLayout(RANKING_PAGE_SIZE, 1, 0, 0));
         JPanel[] rows = new JPanel[RANKING_PAGE_SIZE];
         JLabel[][] cells = new JLabel[RANKING_PAGE_SIZE][3];
-        for (int i = 0; i < rows.length; i++) {
-            JPanel row = transparent(new GridBagLayout());
-            row.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 0, 1, 0, Style.BORDER),
-                    BorderFactory.createEmptyBorder(10, 8, 10, 8)));
-            cells[i][0] = label("—", Style.MUTED_TEXT, Style.MONO_FONT);
-            cells[i][1] = label(i == 0 ? "기록을 불러오는 중입니다…" : "", Style.MUTED_TEXT, Style.BODY_FONT);
-            cells[i][2] = fittingLabel("—", Style.MUTED_TEXT, Style.MONO_FONT);
-            addRankingCells(row, cells[i]);
-            rankingPanel.add(row);
-            rows[i] = row;
-        }
-        table.add(rankingPanel, BorderLayout.CENTER);
+        JPanel table = createRankingTable(rows, cells);
         JPanel navigation = transparent(new BorderLayout(12, 0));
         JPanel paging = transparent(new GridLayout(1, 3, 10, 0));
         JButton previous = createButton("← 이전");
@@ -326,11 +297,58 @@ public class Main extends JFrame {
             if (page == null)
                 return;
             status.setText("전체 " + page.getTotalPlayers() + "명 · " + mode.getDisplayName() + " 모드 최고 점수");
-            pageLabel.setText((pageIndex + 1) + " / " + Math.max(1,
-                    (page.getTotalPlayers() + RANKING_PAGE_SIZE - 1) / RANKING_PAGE_SIZE));
-            next.setEnabled((pageIndex + 1) * RANKING_PAGE_SIZE < page.getTotalPlayers());
+            updatePagingState(pageLabel, next, pageIndex, page.getTotalPlayers());
             displayRankingRows(page, rows, cells);
         });
+    }
+
+    private JPanel createRankingTabs(ScoreMode mode) {
+        JPanel modeTabs = transparent(new GridLayout(1, 2, 10, 0));
+        ButtonGroup modeGroup = new ButtonGroup();
+        for (ScoreMode tabMode : ScoreMode.values()) {
+            JToggleButton tab = new JToggleButton(tabMode.getDisplayName());
+            Style.applyButtonStyle(tab, Style.ACCENT, Style.PANEL);
+            tab.setSelected(tabMode == mode);
+            tab.getAccessibleContext().setAccessibleName(tabMode.getDisplayName() + " 랭킹");
+            tab.addActionListener(e -> {
+                if (tabMode != mode)
+                    showRankingMenu(tabMode, 0);
+            });
+            modeGroup.add(tab);
+            modeTabs.add(tab);
+        }
+        return modeTabs;
+    }
+
+    private JPanel createRankingTable(JPanel[] rows, JLabel[][] cells) {
+        JPanel table = Style.framedPanel(new BorderLayout(0, 0), Style.PANEL);
+        table.setBorder(BorderFactory.createEmptyBorder(16, 18, 12, 18));
+        JPanel headings = rankingColumns("순위", "닉네임", "최고 점수");
+        headings.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Style.BORDER),
+                BorderFactory.createEmptyBorder(0, 8, 12, 8)));
+        table.add(headings, BorderLayout.NORTH);
+        JPanel rankingPanel = transparent(new GridLayout(RANKING_PAGE_SIZE, 1, 0, 0));
+        for (int i = 0; i < rows.length; i++) {
+            JPanel row = transparent(new GridBagLayout());
+            row.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 1, 0, Style.BORDER),
+                    BorderFactory.createEmptyBorder(10, 8, 10, 8)));
+            cells[i][0] = label("—", Style.MUTED_TEXT, Style.MONO_FONT);
+            cells[i][1] = label(i == 0 ? "기록을 불러오는 중입니다…" : "", Style.MUTED_TEXT, Style.BODY_FONT);
+            cells[i][2] = fittingLabel("—", Style.MUTED_TEXT, Style.MONO_FONT);
+            addRankingCells(row, cells[i]);
+            rankingPanel.add(row);
+            rows[i] = row;
+        }
+        table.add(rankingPanel, BorderLayout.CENTER);
+        return table;
+    }
+
+    private void updatePagingState(JLabel pageLabel, JButton next, int pageIndex, int totalPlayers) {
+        pageLabel.setText((pageIndex + 1) + " / " + Math.max(1,
+                (totalPlayers + RANKING_PAGE_SIZE - 1) / RANKING_PAGE_SIZE));
+        next.setEnabled((pageIndex + 1) * RANKING_PAGE_SIZE < totalPlayers);
     }
 
     private RankingPage handleRankingResponse(ScoreManager.Result<RankingPage> result, ScoreMode mode,
