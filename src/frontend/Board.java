@@ -17,7 +17,9 @@ import javax.swing.Timer;
 import javax.swing.AbstractAction;
 import javax.swing.JComponent;
 import javax.swing.KeyStroke;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 import frontend.engine.GameEngine;
@@ -57,6 +59,7 @@ public class Board extends JPanel implements ActionListener {
     private boolean battleMode = false;
     private String pauseReason = "잠시 쉬어 가세요";
     private final Set<Integer> pressedKeys = new HashSet<>();
+    private final Map<Integer, Runnable> keyActions = new HashMap<>();
     private final ClassicAiAssist aiAssist;
     private boolean wasAiAssistBusy;
 
@@ -118,6 +121,7 @@ public class Board extends JPanel implements ActionListener {
             repaint();
         });
         addKeyListener(new TAdapter());
+        registerKeyActions();
         installKeyBindings();
         getAccessibleContext().setAccessibleName("테트리스 게임판");
         getAccessibleContext().setAccessibleDescription("이동과 회전 키로 블록을 배치하세요. ESC 키는 일시정지와 재개입니다.");
@@ -254,25 +258,42 @@ public class Board extends JPanel implements ActionListener {
         }
     }
 
-    private boolean handleDefaultKey(int key) {
-        if (!defaultKeysEnabled || !isRunning()) return false;
-        boolean pause = key == GameSettings.getPauseKey() || key == KeyEvent.VK_ESCAPE;
-        boolean once = pause || key == GameSettings.getHardDropKey()
+    // Map 사용 -> (조작키,입력) 등록
+    private void registerKeyActions() {
+        keyActions.put(GameSettings.getLeftKey(), this::moveLeft);
+        keyActions.put(GameSettings.getRightKey(), this::moveRight);
+        keyActions.put(GameSettings.getRotateLeftKey(), this::rotateLeft);
+        keyActions.put(GameSettings.getRotateRightKey(), this::rotateRight);
+        keyActions.put(GameSettings.getHardDropKey(), this::hardDrop);
+        keyActions.put(GameSettings.getSoftDropKey(), this::softDrop);
+    }
+
+    private boolean isPauseKey(int key) {
+        return key == GameSettings.getPauseKey() || key == KeyEvent.VK_ESCAPE;
+    }
+
+    private boolean isOneShotKey(int key) {
+        return isPauseKey(key) || key == GameSettings.getHardDropKey()
                 || key == GameSettings.getRotateLeftKey() || key == GameSettings.getRotateRightKey();
-        if (once && !pressedKeys.add(key)) return true;
+    }
+
+    // 입력받은 key 실행
+    private boolean handleDefaultKey(int key) {
+        if (!defaultKeysEnabled || !isRunning())
+            return false;
+        if (isOneShotKey(key) && !pressedKeys.add(key))
+            return true;
         // 줄 삭제 대기 중에도 일시정지할 수 있습니다.
-        if (pause) {
+        if (isPauseKey(key)) {
             togglePause();
             return true;
         }
-        if (engine.isPaused()) return true;
-        if (key == GameSettings.getLeftKey()) moveLeft();
-        else if (key == GameSettings.getRightKey()) moveRight();
-        else if (key == GameSettings.getRotateLeftKey()) rotateLeft();
-        else if (key == GameSettings.getRotateRightKey()) rotateRight();
-        else if (key == GameSettings.getHardDropKey()) hardDrop();
-        else if (key == GameSettings.getSoftDropKey()) softDrop();
-        else return false;
+        if (engine.isPaused())
+            return true;
+        Runnable action = keyActions.get(key);
+        if (action == null)
+            return false;
+        action.run();
         return true;
     }
 
