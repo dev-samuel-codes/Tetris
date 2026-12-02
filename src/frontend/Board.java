@@ -25,7 +25,6 @@ import java.util.Set;
 import frontend.engine.GameEngine;
 import frontend.ai.ClassicAiAssist;
 import frontend.style.Style;
-import shared.score.ScoreMode;
 import java.awt.AlphaComposite;
 
 // 게임 입력과 타이머를 엔진에 전달하고, 현재 상태를 화면에 표시
@@ -423,14 +422,12 @@ public class Board extends JPanel implements ActionListener {
     }
 
     private void saveGameOverScore() {
-        ScoreMode scoreMode = engine.isItemMode() ? ScoreMode.ITEM : ScoreMode.CLASSIC;
-        scoreSaveStatus = "점수 저장 중";
-        ScoreManager.saveScore(scoreMode, playerNickname, engine.getScore(), result -> {
+        scoreSaveStatus = GameScoreSaver.SAVING;
+        GameScoreSaver.save(engine.isItemMode(), playerNickname, engine.getScore(), (status, detail) -> {
             if (!isStopped) {
-                scoreSaveStatus = result.isSuccess() ? "서버 저장 완료"
-                        : result.isPending() ? "재전송 대기" : "저장 실패";
-                statusbar.setText(scoreSaveStatus);
-                statusbar.setToolTipText(result.getMessage() + " · " + result.getDetail());
+                scoreSaveStatus = status;
+                statusbar.setText(status);
+                statusbar.setToolTipText(detail);
             }
         });
     }
