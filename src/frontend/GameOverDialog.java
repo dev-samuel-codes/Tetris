@@ -26,8 +26,7 @@ public class GameOverDialog extends JDialog {
     private boolean actionTaken;
 
     // 점수,줄,콤보,시간 표시
-    public GameOverDialog(JFrame owner, int score, int linesRemoved, int maxCombo, int elapsedSeconds,
-                          Runnable onRestart, Runnable onMenu) {
+    public GameOverDialog(JFrame owner, GameResult result, Runnable onRestart, Runnable onMenu) {
         super(owner, "게임 결과", true);
 
         JPanel root = new JPanel(new BorderLayout(0, 18));
@@ -46,9 +45,10 @@ public class GameOverDialog extends JDialog {
 
         JPanel stats = new JPanel(new GridLayout(2, 2, 10, 10));
         stats.setOpaque(false);
-        stats.add(statTile("점수", NumberFormat.getIntegerInstance().format(score)));
-        stats.add(statTile("게임 시간", formatTime(elapsedSeconds)));
-        stats.add(statTile("제거한 줄", linesRemoved + "줄"));
+        stats.add(statTile("점수", NumberFormat.getIntegerInstance().format(result.getScore())));
+        stats.add(statTile("게임 시간", formatTime(result.getElapsedSeconds())));
+        stats.add(statTile("제거한 줄", result.getLinesRemoved() + "줄"));
+        int maxCombo = result.getMaxCombo();
         stats.add(statTile("최대 콤보", maxCombo >= 2 ? "x" + maxCombo : "없음"));
         center.add(stats, BorderLayout.NORTH);
         JLabel hint = label("한 번 더 도전해 보세요 · Enter 다시 하기 / ESC 메뉴", Style.MUTED_TEXT, Style.SMALL_FONT);
