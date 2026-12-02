@@ -41,8 +41,9 @@ public class Board extends JPanel implements ActionListener {
     private boolean wasStarted = false;
     private int elapsedSeconds = 0;
     private int previousLinesRemoved = 0;
-    private final JLabel statusbar;
-    private final SidePanel sidePanel;
+    private final JLabel statusbar;      // 테스트가 이름으로 접근해서 남겨 둠
+    private final SidePanel sidePanel;   // 테스트가 이름으로 접근해서 남겨 둠
+    private final transient BoardHud hud;
     private final String playerNickname;
     private int currentLevel = 1;
     private String levelMessage = "";
@@ -85,6 +86,7 @@ public class Board extends JPanel implements ActionListener {
         this.engine.setItemMode(itemMode);
         this.playerNickname = ScoreManager.getNickname();
         aiAssist = new ClassicAiAssist(engine, this::updateView);
+        hud = new BoardHud(statusbar, sidePanel, engine, aiAssist);
 
         timer = new Timer(400, this);
         clockTimer = new Timer(1000, e -> {
@@ -92,7 +94,7 @@ public class Board extends JPanel implements ActionListener {
                     || (aiAssist.isBusy() && !aiAssist.isUsed()))
                 return;
             elapsedSeconds++;
-            sidePanel.setElapsedSeconds(elapsedSeconds);
+            hud.showElapsedSeconds(elapsedSeconds);
         });
         levelTimer = new Timer(1500, e -> {
             levelMessage = "";
@@ -311,8 +313,7 @@ public class Board extends JPanel implements ActionListener {
         engine.start();
         elapsedSeconds = 0;
         scoreSaveStatus = "";
-        statusbar.setToolTipText(null);
-        sidePanel.setElapsedSeconds(0);
+        hud.reset();
         updateView();
     }
 
@@ -360,8 +361,9 @@ public class Board extends JPanel implements ActionListener {
         updateLineClearEffect(currentLinesRemoved);
         updateComboEffect();
         updateGameOver();
-        updateStatusBar(currentLinesRemoved);
-        updateSidePanel(currentLinesRemoved);
+        hud.updateStatusBar(currentLinesRemoved, scoreSaveStatus, pauseReason);
+        updateDropSpeed();
+        hud.updateSidePanel(currentLinesRemoved, currentLevel);
         if (wasAiAssistBusy && !aiAssist.isBusy()) clearPressedKeys();
         wasAiAssistBusy = aiAssist.isBusy();
         firePropertyChange("aiAssist", null, getAiAssistButtonText());
@@ -426,36 +428,9 @@ public class Board extends JPanel implements ActionListener {
         GameScoreSaver.save(engine.isItemMode(), playerNickname, engine.getScore(), (status, detail) -> {
             if (!isStopped) {
                 scoreSaveStatus = status;
-                statusbar.setText(status);
-                statusbar.setToolTipText(detail);
+                hud.showSaveResult(status, detail);
             }
         });
-    }
-
-    private void updateStatusBar(int currentLinesRemoved) {
-        if (!engine.isStarted()) {
-            statusbar.setText(scoreSaveStatus.isEmpty() ? "게임 종료" : scoreSaveStatus);
-        } else if (engine.isPaused()) {
-            statusbar.setText("일시정지 · " + pauseReason);
-        } else if (aiAssist.isBusy()) {
-            statusbar.setText(aiAssist.getMessage());
-        } else if (!aiAssist.isUsed() && !aiAssist.getMessage().isEmpty()) {
-            statusbar.setText("AI 도움 실패 · 버튼에 마우스를 올려 확인해 주세요");
-        } else if (engine.isItemMode() && !engine.getLastItemName().isEmpty()) {
-            statusbar.setText("최근 아이템: " + engine.getLastItemName());
-        } else {
-            statusbar.setText("제거한 줄: " + currentLinesRemoved);
-        }
-    }
-
-    private void updateSidePanel(int currentLinesRemoved) {
-        sidePanel.setScore(engine.getScore());
-        sidePanel.setLinesRemoved(currentLinesRemoved);
-        updateDropSpeed();
-        sidePanel.setLevel(currentLevel);
-        sidePanel.setItemStatus(engine.getLastItemType());
-        sidePanel.setItemMode(engine.isItemMode());
-        sidePanel.setNextShape(engine.getNextShape());
     }
 
     @Override
