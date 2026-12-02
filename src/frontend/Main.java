@@ -136,22 +136,12 @@ public class Main extends JFrame {
         // 닉네임이 저장되기 전에는 싱글 게임을 시작하지 않음
         classicButton.setEnabled(!playerName.isEmpty());
         classicButton.setToolTipText(playerName.isEmpty() ? "닉네임을 적용하면 게임을 시작할 수 있습니다." : "클래식 게임 시작");
-        classicButton.addActionListener(e -> {
-            Tetris game = new Tetris(GameSettings.getResolution());
-            game.setLocationRelativeTo(Main.this);
-            game.setVisible(true);
-            dispose();
-        });
+        classicButton.addActionListener(e -> openGameWindow(new Tetris(GameSettings.getResolution())));
         ModeCard itemButton = new ModeCard("아이템", new String[] { "블록 속 아이템으로 만드는 반전", "폭탄 · 줄 제거 · 점수 보너스" }, "게임 시작", "닉네임 적용 후 시작",
                 Style.ITEM_BUTTON, Style.TEXT, Style.GREEN, 1);
         itemButton.setEnabled(!playerName.isEmpty());
         itemButton.setToolTipText(playerName.isEmpty() ? "닉네임을 적용하면 게임을 시작할 수 있습니다." : "아이템 게임 시작");
-        itemButton.addActionListener(e -> {
-            Tetris game = new Tetris(GameSettings.getResolution(), "아이템");
-            game.setLocationRelativeTo(Main.this);
-            game.setVisible(true);
-            dispose();
-        });
+        itemButton.addActionListener(e -> openGameWindow(new Tetris(GameSettings.getResolution(), "아이템")));
         ModeCard multiplayerButton = new ModeCard("멀티플레이", new String[] { "함께할 때 더 짜릿한 점수 대결", "1PC 2인 · AI · 온라인" }, "모드 보기", "준비 중",
                 Style.MULTIPLAYER_BUTTON, Style.TEXT, Style.PINK, 2);
         multiplayerButton.addActionListener(e -> showMultiplayerMenu());
@@ -211,6 +201,12 @@ public class Main extends JFrame {
         }
     }
 
+    private void openGameWindow(JFrame game) {
+        game.setLocationRelativeTo(this);
+        game.setVisible(true);
+        dispose();
+    }
+
     private void showMultiplayerMenu() {
         JPanel container = createPage("멀티플레이", "한 컴퓨터에서 함께 플레이하거나 AI·온라인 상대와 점수 대결");
         JPanel content = transparent(new BorderLayout(0, 14));
@@ -227,24 +223,9 @@ public class Main extends JFrame {
                 new String[] { "방 코드를 공유하고 친구 초대", "같은 블록 순서 · 1:1 점수 대결" },
                 "대기방 열기", "준비 중", Style.PANEL, Style.TEXT, Style.PINK, 2);
         // 구현된 대전 모드는 각각의 게임 화면으로 연결
-        twoPlayerButton.addActionListener(e -> {
-            TwoPlayerTetris game = new TwoPlayerTetris();
-            game.setLocationRelativeTo(Main.this);
-            game.setVisible(true);
-            dispose();
-        });
-        aiButton.addActionListener(e -> {
-            AiMatchWindow game = new AiMatchWindow(GameSettings.getResolution());
-            game.setLocationRelativeTo(Main.this);
-            game.setVisible(true);
-            dispose();
-        });
-        networkButton.addActionListener(e -> {
-            OnlineMatchWindow game = new OnlineMatchWindow(GameSettings.getResolution());
-            game.setLocationRelativeTo(Main.this);
-            game.setVisible(true);
-            dispose();
-        });
+        twoPlayerButton.addActionListener(e -> openGameWindow(new TwoPlayerTetris()));
+        aiButton.addActionListener(e -> openGameWindow(new AiMatchWindow(GameSettings.getResolution())));
+        networkButton.addActionListener(e -> openGameWindow(new OnlineMatchWindow(GameSettings.getResolution())));
         modes.add(twoPlayerButton);
         modes.add(aiButton);
         modes.add(networkButton);
