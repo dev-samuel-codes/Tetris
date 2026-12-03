@@ -72,12 +72,8 @@ public class GameEngine {
 	private int curX = 0;
 	private int curY = 0;
 	private int accumulatedItemLines = 0;
-	private int rotationLockRemaining = 0;
-	private boolean rotationLocked = false;
+    private final ItemEffectState itemEffects = new ItemEffectState();
     private Tetrominoes removedItemShape = Tetrominoes.NoShape;
-    private static final int FOG_PIECES = 3;
-    private int fogRemaining = 0;
-    private boolean fogActive = false;
 	private Shape curPiece = new Shape();
 	private final Shape nextPiece = new Shape(); // 다음에 나올 블록 (미리보기용)
 	private final Tetrominoes[] board = new Tetrominoes[BOARD_WIDTH * BOARD_HEIGHT];
@@ -154,10 +150,7 @@ public class GameEngine {
         score = 0;
         combo = 0;
         maxCombo = 0;
-        rotationLockRemaining = 0;
-        rotationLocked = false;
-        fogRemaining = 0;
-        fogActive = false;
+        itemEffects.reset();
         accumulatedItemLines = 0;
         piecesSinceLastItem = 0;
         nextItemSpawnInterval = randomBetween(ITEM_SPAWN_MIN, ITEM_SPAWN_MAX);
@@ -198,12 +191,12 @@ public class GameEngine {
 
     // 벽면 회전 버그 수정 : 벽에서 회전 시도 시 좌 우로 1~2칸 밀고 회전 시도
     public void rotateLeft() {
-        if (canControlPiece() && !rotationLocked)
+        if (canControlPiece() && !itemEffects.isRotationLocked())
             tryRotate(curPiece.rotateLeft());
     }
 
     public void rotateRight() {
-        if (canControlPiece() && !rotationLocked)
+        if (canControlPiece() && !itemEffects.isRotationLocked())
             tryRotate(curPiece.rotateRight());
     }
     // 벽 차기
@@ -285,7 +278,7 @@ public class GameEngine {
                 x = nextX;
                 y = nextY;
             } else if (action == 'A' || action == 'C') {
-                if (rotationLocked)
+                if (itemEffects.isRotationLocked())
                     return false;
                 Shape rotated = action == 'A' ? candidate.rotateLeft() : candidate.rotateRight();
                 boolean fits = false;
@@ -389,15 +382,7 @@ public class GameEngine {
             curPiece.clearItem();
         }
 
-        rotationLocked = rotationLockRemaining > 0;
-        if (rotationLockRemaining > 0) {
-            rotationLockRemaining--;
-        }
-
-        fogActive = fogRemaining > 0;
-        if (fogRemaining > 0) {
-            fogRemaining--;
-        }
+        itemEffects.advanceToNextPiece();
 
         curX = BOARD_WIDTH / 2 + 1;
         curY = BOARD_HEIGHT - 1 + curPiece.minY();
@@ -522,8 +507,7 @@ public class GameEngine {
             pendingBattleItems.offer(ItemType.ROTATION_LOCK);
             return;
         }
-        rotationLockRemaining += 2;
-        rotationLocked = true;
+        itemEffects.applyRotationLock();
     }
 
     private void applyFog() {
@@ -531,8 +515,7 @@ public class GameEngine {
             pendingBattleItems.offer(ItemType.FOG);
             return;
         }
-        fogRemaining += FOG_PIECES;
-        fogActive = true;
+        itemEffects.applyFog();
     }
 
     public boolean isItemCell(int x, int y) {
@@ -593,30 +576,28 @@ public class GameEngine {
     }
 
     public int getRotationLockRemaining() {
-        return rotationLockRemaining;
+        return itemEffects.getRotationLockRemaining();
     }
 
     public boolean isRotationLocked() {
-        return rotationLocked;
+        return itemEffects.isRotationLocked();
     }
 
     public boolean isFogActive() {
-        return fogActive;
+        return itemEffects.isFogActive();
     }
 
     public int getFogRemaining() {
-        return fogRemaining;
+        return itemEffects.getFogRemaining();
     }
 
     public void applyBattleRotationLock() {
-        rotationLockRemaining += 2;
-        rotationLocked = true;
+        itemEffects.applyRotationLock();
     }
 
     // 상대에게 안개 효과 적용
     public void applyBattleFog() {
-        fogRemaining += FOG_PIECES;
-        fogActive = true;
+        itemEffects.applyFog();
     }
 
     public void applyBattleScorePenalty() {
