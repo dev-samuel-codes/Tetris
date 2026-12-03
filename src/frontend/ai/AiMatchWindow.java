@@ -36,8 +36,10 @@ import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -55,6 +57,7 @@ import frontend.GameSettings;
 
 // 같은 블록 순서로 점수를 겨루는 AI 대전 화면
 public final class AiMatchWindow extends JFrame {
+    private static final Logger LOGGER = Logger.getLogger(AiMatchWindow.class.getName());
     private static final int TICK_MILLIS = 50;
     private static final String ESCAPE_KEY = "ESCAPE";
     private static final String PRIMARY_BUTTON_PROPERTY = "primary";
@@ -64,7 +67,7 @@ public final class AiMatchWindow extends JFrame {
     private static final AtomicLong THREAD_IDS = new AtomicLong();
     private final Resolution resolution;
     private final Set<String> pressedKeys = new HashSet<String>();
-    private transient volatile Session session;
+    private final transient AtomicReference<Session> session = new AtomicReference<>();
     private long generation;
     private boolean disposed;
     private AiDifficulty difficulty;
@@ -94,7 +97,7 @@ public final class AiMatchWindow extends JFrame {
             @Override
             public void windowLostFocus(WindowEvent event) {
                 clearInput();
-                Session current = session;
+                Session current = session.get();
                 if (current != null && current.playing && !current.paused)
                     setPaused(true);
             }
@@ -173,7 +176,7 @@ public final class AiMatchWindow extends JFrame {
         pack();
         fitOnScreen();
         final Session next = new Session(++generation);
-        session = next;
+        session.set(next);
         next.executor.execute(() -> {
             try {
                 AiMatchClient client = next.openClient();
@@ -277,7 +280,7 @@ public final class AiMatchWindow extends JFrame {
         getRootPane().setDefaultButton(null);
         bindKeys(root);
         bindEscape(root, () -> {
-            Session current = session;
+            Session current = session.get();
             if (current != null && current.playing) togglePause();
             else if (confirmLeaving()) showDifficultySelection();
         }, pressedKeys);
@@ -313,28 +316,42 @@ public final class AiMatchWindow extends JFrame {
         } else {
             resultLabel.setText("같은 블록 · 시간 제한 없음 · 점수 대결");
             resultLabel.setForeground(Style.TEXT);
-            detailLabel.setText(frame.getHuman().isEnded()
-                    ? "AI가 내 점수를 넘거나 게임오버될 때까지 진행합니다."
-                    : frame.getAi().isEnded()
-                    ? "AI 점수를 넘으면 바로 승리합니다."
-                    : "한쪽이 게임오버된 뒤 남은 쪽이 점수를 앞서면 바로 승리합니다.");
+            detailLabel.setText(matchInstructions(frame));
         }
+    }
+
+    private static String matchInstructions(MatchFrame frame) {
+        if (frame.getHuman().isEnded()) return "AI가 내 점수를 넘거나 게임오버될 때까지 진행합니다.";
+        if (frame.getAi().isEnded()) return "AI 점수를 넘으면 바로 승리합니다.";
+        return "한쪽이 게임오버된 뒤 남은 쪽이 점수를 앞서면 바로 승리합니다.";
     }
 
     private void showMatchResult(MatchFrame frame) {
         clearInput();
         String winner = frame.getWinner();
-        resultLabel.setText("HUMAN".equals(winner) ? "승리!" : "AI".equals(winner) ? "AI 승리" : "무승부");
-        resultLabel.setForeground("HUMAN".equals(winner) ? Style.GREEN : "AI".equals(winner) ? Style.PINK : Style.ACCENT);
+        if ("HUMAN".equals(winner)) {
+            resultLabel.setText("승리!");
+            resultLabel.setForeground(Style.GREEN);
+        } else if ("AI".equals(winner)) {
+            resultLabel.setText("AI 승리");
+            resultLabel.setForeground(Style.PINK);
+        } else {
+            resultLabel.setText("무승부");
+            resultLabel.setForeground(Style.ACCENT);
+        }
         detailLabel.setText("최종 점수 나 " + score(frame.getHuman().getScore()) + " : AI " + score(frame.getAi().getScore()));
     }
 
     private void updateStatus() {
-        Session current = session;
+        Session current = session.get();
         if (current == null || latestFrame == null)
             return;
         boolean ended = latestFrame.isEnded();
-        statusLabel.setText(ended ? "경기 종료" : current.paused ? "일시정지" : "경기 중");
+        if (ended) {
+            statusLabel.setText("경기 종료");
+        } else {
+            statusLabel.setText(current.paused ? "일시정지" : "경기 중");
+        }
         pauseButton.setEnabled(!ended && current.playing);
         pauseButton.setText(current.paused ? "계속하기" : "일시정지");
         humanView.setPaused(!ended && current.paused);
@@ -352,8 +369,7 @@ public final class AiMatchWindow extends JFrame {
             if (!isCurrent(failed))
                 return;
             lastFailure = error;
-            System.err.println("AI 대전 오류: " + error.getMessage());
-            error.printStackTrace(System.err);
+            LOGGER.log(Level.SEVERE, "AI 대전 오류", error);
             statusLabel.setText(latestFrame == null ? "준비 실패" : "경기 중단");
             resultLabel.setText(latestFrame == null ? "AI 대전을 시작하지 못했습니다" : "경기를 계속 진행할 수 없습니다");
             resultLabel.setForeground(Style.PINK);
@@ -388,13 +404,13 @@ public final class AiMatchWindow extends JFrame {
     }
 
     private void togglePause() {
-        Session current = session;
+        Session current = session.get();
         if (current != null && current.playing)
             setPaused(!current.paused);
     }
 
     private void setPaused(boolean paused) {
-        Session current = session;
+        Session current = session.get();
         if (current == null || !current.playing)
             return;
         current.paused = paused;
@@ -438,7 +454,7 @@ public final class AiMatchWindow extends JFrame {
                     return;
                 }
 
-                Session current = session;
+                Session current = session.get();
                 if (current == null || !current.playing || current.paused
                         || latestFrame == null || latestFrame.getHuman().isEnded())
                     return;
@@ -460,19 +476,18 @@ public final class AiMatchWindow extends JFrame {
 
     private void clearInput() {
         pressedKeys.clear();
-        Session current = session;
+        Session current = session.get();
         if (current != null)
             current.commands.clear();
     }
 
     private boolean isCurrent(Session candidate) {
-        return !disposed && session == candidate && generation == candidate.generation && !candidate.cancelled;
+        return !disposed && session.get() == candidate && generation == candidate.generation && !candidate.cancelled;
     }
 
     private void stopSession() {
         generation++;
-        Session previous = session;
-        session = null;
+        Session previous = session.getAndSet(null);
         pressedKeys.clear();
         if (previous == null)
             return;
@@ -558,7 +573,7 @@ public final class AiMatchWindow extends JFrame {
     }
 
     private boolean confirmLeaving() {
-        Session current = session;
+        Session current = session.get();
         if (current == null || !current.playing || latestFrame == null || latestFrame.isEnded())
             return true;
         boolean previouslyPaused = current.paused;
@@ -622,13 +637,10 @@ public final class AiMatchWindow extends JFrame {
 
         Session(long generation) {
             this.generation = generation;
-            executor = Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
-                @Override
-                public Thread newThread(Runnable runnable) {
-                    Thread thread = new Thread(runnable, "tetris-ai-match-" + THREAD_IDS.incrementAndGet());
-                    thread.setDaemon(true);
-                    return thread;
-                }
+            executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "tetris-ai-match-" + THREAD_IDS.incrementAndGet());
+                thread.setDaemon(true);
+                return thread;
             });
         }
 

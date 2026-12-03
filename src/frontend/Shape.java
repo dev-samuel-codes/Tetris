@@ -8,9 +8,14 @@ public class Shape {
 
 	private static final Random RANDOM = new Random();
 
+	private static final int[][][] COORDS_TABLE = { { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
+			{ { 0, -1 }, { 0, 0 }, { -1, 0 }, { -1, 1 } }, { { 0, -1 }, { 0, 0 }, { 1, 0 }, { 1, 1 } },
+			{ { 0, -1 }, { 0, 0 }, { 0, 1 }, { 0, 2 } }, { { -1, 0 }, { 0, 0 }, { 1, 0 }, { 0, 1 } },
+			{ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }, { { -1, -1 }, { 0, -1 }, { 0, 0 }, { 0, 1 } },
+			{ { 1, -1 }, { 0, -1 }, { 0, 0 }, { 0, 1 } }, { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
+
 	private Tetrominoes pieceShape; //현재블록의 종류
-	private int coords[][]; // 현재 블록을 구성하는 네칸의 상대좌표
-	private int[][][] coordsTable; // 각 종류의 기본 좌표표
+	private final int[][] coords; // 현재 블록을 구성하는 네칸의 상대좌표
 	private int itemCellIndex = -1; //네 칸중 아이템이 들어있는 칸의 번호
 
 	public Shape() {
@@ -19,16 +24,9 @@ public class Shape {
 	}
 
 	public void setShape(Tetrominoes shape) {
-		coordsTable = new int[][][] { { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
-				{ { 0, -1 }, { 0, 0 }, { -1, 0 }, { -1, 1 } }, { { 0, -1 }, { 0, 0 }, { 1, 0 }, { 1, 1 } },
-				{ { 0, -1 }, { 0, 0 }, { 0, 1 }, { 0, 2 } }, { { -1, 0 }, { 0, 0 }, { 1, 0 }, { 0, 1 } },
-				{ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }, { { -1, -1 }, { 0, -1 }, { 0, 0 }, { 0, 1 } },
-				{ { 1, -1 }, { 0, -1 }, { 0, 0 }, { 0, 1 } }, { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
-
-		for (int i = 0; i < 4; i++) {
-			for (int j = 0; j < 2; ++j) {
-				coords[i][j] = coordsTable[shape.ordinal()][i][j];
-			}
+		int[][] cells = COORDS_TABLE[shape.ordinal()];
+		for (int i = 0; i < cells.length; i++) {
+			System.arraycopy(cells[i], 0, coords[i], 0, cells[i].length);
 		}
 		pieceShape = shape;
 		itemCellIndex = -1;

@@ -15,63 +15,78 @@ public final class OnlineFrame {
     public static final int MAX_LINE_LENGTH = 2048;
     private final String roomCode;
     private final int seat;
-    private final String phase;
-    private final int winner;
-    private final String reason;
-    private final long elapsedMillis;
-    private final long countdownMillis;
+    private final MatchState match;
     private final Player[] players;
     private static final String FINISHED = "FINISHED";
 
-    public OnlineFrame(String roomCode, int seat, String phase, int winner, String reason,
-            long elapsedMillis, long countdownMillis, Player first, Player second) {
+    public OnlineFrame(String roomCode, int seat, MatchState match, Player first, Player second) {
         if (roomCode == null || !roomCode.matches("[A-Z0-9]{6}") || seat < 0 || seat > 1
-                || !oneOf(phase, "WAITING", "COUNTDOWN", "PLAYING", FINISHED)
-                || winner < -1 || winner > 1
-                || !oneOf(reason, "NONE", "SCORE", "DISCONNECT", "LEFT", "EXPIRED")
-                || elapsedMillis < 0 || countdownMillis < 0 || countdownMillis > 3000
-                || first == null || second == null)
+                || match == null || first == null || second == null)
             throw new IllegalArgumentException("온라인 경기 상태가 올바르지 않습니다.");
-        if (!FINISHED.equals(phase) && (winner != -1 || !"NONE".equals(reason)))
-            throw new IllegalArgumentException("진행 중인 경기에는 승패 결과가 없습니다.");
         this.roomCode = roomCode;
         this.seat = seat;
-        this.phase = phase;
-        this.winner = winner;
-        this.reason = reason;
-        this.elapsedMillis = elapsedMillis;
-        this.countdownMillis = countdownMillis;
+        this.match = match;
         this.players = new Player[] { first, second };
+    }
+
+    public static final class MatchState {
+        private final String phase;
+        private final int winner;
+        private final String reason;
+        private final long elapsedMillis;
+        private final long countdownMillis;
+
+        public MatchState(String phase, int winner, String reason, long elapsedMillis, long countdownMillis) {
+            if (!oneOf(phase, "WAITING", "COUNTDOWN", "PLAYING", FINISHED)
+                    || winner < -1 || winner > 1
+                    || !oneOf(reason, "NONE", "SCORE", "DISCONNECT", "LEFT", "EXPIRED")
+                    || elapsedMillis < 0 || countdownMillis < 0 || countdownMillis > 3000)
+                throw new IllegalArgumentException("온라인 경기 상태가 올바르지 않습니다.");
+            if (!FINISHED.equals(phase) && (winner != -1 || !"NONE".equals(reason)))
+                throw new IllegalArgumentException("진행 중인 경기에는 승패 결과가 없습니다.");
+            this.phase = phase;
+            this.winner = winner;
+            this.reason = reason;
+            this.elapsedMillis = elapsedMillis;
+            this.countdownMillis = countdownMillis;
+        }
+
+        private static boolean oneOf(String value, String... choices) {
+            for (String choice : choices)
+                if (choice.equals(value))
+                    return true;
+            return false;
+        }
     }
 
     public String getRoomCode() { return roomCode; }
     public int getSeat() { return seat; }
-    public String getPhase() { return phase; }
-    public int getWinner() { return winner; }
-    public String getReason() { return reason; }
-    public long getElapsedMillis() { return elapsedMillis; }
-    public long getCountdownMillis() { return countdownMillis; }
+    public String getPhase() { return match.phase; }
+    public int getWinner() { return match.winner; }
+    public String getReason() { return match.reason; }
+    public long getElapsedMillis() { return match.elapsedMillis; }
+    public long getCountdownMillis() { return match.countdownMillis; }
     public Player getPlayer(int index) { return players[index]; }
-    public boolean isFinished() { return FINISHED.equals(phase); }
+    public boolean isFinished() { return FINISHED.equals(match.phase); }
 
     public String encode() {
         StringBuilder line = new StringBuilder("ONLINE/1 STATE ");
-        line.append(roomCode).append(' ').append(seat).append(' ').append(phase).append(' ')
-                .append(winner).append(' ').append(reason).append(' ').append(elapsedMillis)
-                .append(' ').append(countdownMillis);
+        line.append(roomCode).append(' ').append(seat).append(' ').append(match.phase).append(' ')
+                .append(match.winner).append(' ').append(match.reason).append(' ').append(match.elapsedMillis)
+                .append(' ').append(match.countdownMillis);
         for (Player player : players) {
             line.append(' ').append(player.nickname.isEmpty() ? "-" : encodeNickname(player.nickname))
                     .append(' ').append(player.ready ? 1 : 0).append(' ').append(player.score)
                     .append(' ').append(player.lines).append(' ').append(player.alive ? 1 : 0)
-                    .append(' ').append(player.nextShape).append(' ');
-            for (int cell : player.cells)
+                    .append(' ').append(player.board.nextShape).append(' ');
+            for (int cell : player.board.cells)
                 line.append((char) ('0' + cell));
             line.append(' ');
-            for (int item : player.itemTypes)
+            for (int item : player.board.itemTypes)
                 line.append((char) ('0' + item));
-            line.append(' ').append(player.fogActive ? 1 : 0)
-                    .append(' ').append(player.fogRemaining)
-                    .append(' ').append(player.rotationLockRemaining);
+            line.append(' ').append(player.effects.fogActive ? 1 : 0)
+                    .append(' ').append(player.effects.fogRemaining)
+                    .append(' ').append(player.effects.rotationLockRemaining);
         }
         return line.toString();
     }
@@ -84,52 +99,30 @@ public final class OnlineFrame {
             String[] parts = line.split(" ", -1);
             if (parts.length != 31 || !"ONLINE/1".equals(parts[0]) || !"STATE".equals(parts[1]))
                 throw new IllegalArgumentException();
-            return new OnlineFrame(parts[2], integer(parts[3]), parts[4],
+            MatchState match = new MatchState(parts[4],
                     "-1".equals(parts[5]) ? -1 : integer(parts[5]), parts[6],
-                    number(parts[7]), number(parts[8]), player(parts, 9), player(parts, 20));
+                    number(parts[7]), number(parts[8]));
+            return new OnlineFrame(parts[2], integer(parts[3]), match, player(parts, 9), player(parts, 20));
         } catch (IllegalArgumentException e) {
             throw new IOException("온라인 경기 응답 형식이 올바르지 않습니다.", e);
         }
     }
 
     private static Player player(String[] parts, int offset) throws IOException {
-
         String nickname = "-".equals(parts[offset]) ? "" : decodeNickname(parts[offset]);
-        String board = parts[offset + 6];
-        if (board.length() != WIDTH * HEIGHT)
+        Board board = new Board(integer(parts[offset + 5]), grid(parts[offset + 6]), grid(parts[offset + 7]));
+        Effects effects = new Effects(bit(parts[offset + 8]), integer(parts[offset + 9]), integer(parts[offset + 10]));
+        return new Player(nickname, bit(parts[offset + 1]), integer(parts[offset + 2]),
+                integer(parts[offset + 3]), bit(parts[offset + 4]), board, effects);
+    }
+
+    private static int[] grid(String token) {
+        if (token.length() != WIDTH * HEIGHT)
             throw new IllegalArgumentException();
-        int[] cells = new int[board.length()];
-        for (int i = 0; i < cells.length; i++)
-            cells[i] = board.charAt(i) - '0';
-        // 각 칸의 아이템 종류도 함께 읽음
-        String items = parts[offset + 7];
-
-        if (items.length() != WIDTH * HEIGHT)
-            throw new IllegalArgumentException();
-
-        int[] itemTypes = new int[items.length()];
-
-        for (int i = 0; i < itemTypes.length; i++) {
-            char value = items.charAt(i);
-
-            if (value < '0' || value > '8')
-                throw new IllegalArgumentException();
-
-            itemTypes[i] = value - '0';
-        }
-        return new Player(
-                nickname,
-                bit(parts[offset + 1]),
-                integer(parts[offset + 2]),
-                integer(parts[offset + 3]),
-                bit(parts[offset + 4]),
-                integer(parts[offset + 5]),
-                cells,
-                itemTypes,
-                bit(parts[offset + 8]),
-                integer(parts[offset + 9]),
-                integer(parts[offset + 10])
-        );
+        int[] values = new int[token.length()];
+        for (int i = 0; i < values.length; i++)
+            values[i] = token.charAt(i) - '0';
+        return values;
     }
 
     private static boolean bit(String value) {
@@ -139,7 +132,7 @@ public final class OnlineFrame {
     }
 
     private static long number(String value) {
-        if (!value.matches("[0-9]{1,19}"))
+        if (!value.matches("\\d{1,19}"))
             throw new IllegalArgumentException();
         return Long.parseLong(value);
     }
@@ -149,13 +142,6 @@ public final class OnlineFrame {
         if (result > Integer.MAX_VALUE)
             throw new IllegalArgumentException();
         return (int) result;
-    }
-
-    private static boolean oneOf(String value, String... choices) {
-        for (String choice : choices)
-            if (choice.equals(value))
-                return true;
-        return false;
     }
 
     private static String encodeNickname(String nickname) {
@@ -174,13 +160,44 @@ public final class OnlineFrame {
 
     private static void checkNickname(String name) {
         if (!Normalizer.isNormalized(name, Normalizer.Form.NFC)
-                || name.codePointCount(0, name.length()) > 16)
+                || name.codePointCount(0, name.length()) > 16
+                || !name.codePoints().allMatch(point -> Character.isLetterOrDigit(point) || point == '_' || point == '-'))
             throw new IllegalArgumentException("닉네임이 올바르지 않습니다.");
-        for (int i = 0; i < name.length();) {
-            int point = name.codePointAt(i);
-            if (!Character.isLetterOrDigit(point) && point != '_' && point != '-')
-                throw new IllegalArgumentException("닉네임이 올바르지 않습니다.");
-            i += Character.charCount(point);
+    }
+
+    public static final class Board {
+        private final int nextShape;
+        private final int[] cells;
+        private final int[] itemTypes;
+
+        public Board(int nextShape, int[] cells, int[] itemTypes) {
+            if (nextShape < 0 || nextShape > 7 || cells == null || cells.length != WIDTH * HEIGHT
+                    || itemTypes == null || itemTypes.length != WIDTH * HEIGHT)
+                throw new IllegalArgumentException("보드 상태가 올바르지 않습니다.");
+            this.nextShape = nextShape;
+            this.cells = cells.clone();
+            this.itemTypes = itemTypes.clone();
+            for (int cell : this.cells)
+                if (cell < 0 || cell > 7)
+                    throw new IllegalArgumentException("보드의 블록 값이 올바르지 않습니다.");
+            for (int item : this.itemTypes)
+                if (item < 0 || item > 8)
+                    throw new IllegalArgumentException("아이템 값이 올바르지 않습니다.");
+        }
+    }
+
+    public static final class Effects {
+        public static final Effects NONE = new Effects(false, 0, 0);
+        private final boolean fogActive;
+        private final int fogRemaining;
+        private final int rotationLockRemaining;
+
+        public Effects(boolean fogActive, int fogRemaining, int rotationLockRemaining) {
+            if (fogRemaining < 0 || rotationLockRemaining < 0)
+                throw new IllegalArgumentException("아이템 효과의 남은 블록 수가 올바르지 않습니다.");
+            this.fogActive = fogActive;
+            this.fogRemaining = fogRemaining;
+            this.rotationLockRemaining = rotationLockRemaining;
         }
     }
 
@@ -190,40 +207,21 @@ public final class OnlineFrame {
         private final int score;
         private final int lines;
         private final boolean alive;
-        private final int nextShape;
-        private final int[] cells;
-        private final int[] itemTypes;
-        private final boolean fogActive;
-        private final int fogRemaining;
-        private final int rotationLockRemaining;
+        private final Board board;
+        private final Effects effects;
 
         public Player(String nickname, boolean ready, int score, int lines, boolean alive,
-                      int nextShape, int[] cells, int[] itemTypes,
-                      boolean fogActive, int fogRemaining, int rotationLockRemaining) {
+                      Board board, Effects effects) {
             this.nickname = nickname == null ? "" : nickname;
-            this.rotationLockRemaining = rotationLockRemaining;
             checkNickname(this.nickname);
-            if (score < 0 || lines < 0 || nextShape < 0 || nextShape > 7
-                    || fogRemaining < 0 || rotationLockRemaining < 0
-                    || cells == null || cells.length != WIDTH * HEIGHT
-                    || itemTypes == null || itemTypes.length != WIDTH * HEIGHT)
+            if (score < 0 || lines < 0 || board == null || effects == null)
                 throw new IllegalArgumentException("플레이어 상태가 올바르지 않습니다.");
-            for (int cell : cells)
-                if (cell < 0 || cell > 7)
-                    throw new IllegalArgumentException("보드의 블록 값이 올바르지 않습니다.");
-            // 아이템 종류 값이 올바른지 확인
-            for (int item : itemTypes)
-                if (item < 0 || item > 8)
-                    throw new IllegalArgumentException("아이템 값이 올바르지 않습니다.");
             this.ready = ready;
             this.score = score;
             this.lines = lines;
             this.alive = alive;
-            this.nextShape = nextShape;
-            this.cells = cells.clone();
-            this.itemTypes = itemTypes.clone();
-            this.fogActive = fogActive;
-            this.fogRemaining = fogRemaining;
+            this.board = board;
+            this.effects = effects;
         }
 
         public String getNickname() { return nickname; }
@@ -231,24 +229,24 @@ public final class OnlineFrame {
         public int getScore() { return score; }
         public int getLines() { return lines; }
         public boolean isAlive() { return alive; }
-        public int getNextShape() { return nextShape; }
-        public int[] getCells() { return cells.clone(); }
+        public int getNextShape() { return board.nextShape; }
+        public int[] getCells() { return board.cells.clone(); }
         // 각 칸의 아이템 종류 반환
         public int[] getItemTypes() {
-            return itemTypes.clone();
+            return board.itemTypes.clone();
         }
         // 안개 효과가 현재 활성화되어 있는지 반환
         public boolean isFogActive() {
-            return fogActive;
+            return effects.fogActive;
         }
 
         // 안개 효과가 몇 블록 남았는지 반환
         public int getFogRemaining() {
-            return fogRemaining;
+            return effects.fogRemaining;
         }
         // 회전 금지가 몇 블록 남았는지 반환
         public int getRotationLockRemaining() {
-            return rotationLockRemaining;
+            return effects.rotationLockRemaining;
         }
     }
 }

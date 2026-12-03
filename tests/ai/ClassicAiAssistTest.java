@@ -76,7 +76,7 @@ public final class ClassicAiAssistTest {
         GameEngine engine = engine();
         ClassicAiAssist[] assist = new ClassicAiAssist[1];
         edt(() -> assist[0] = new ClassicAiAssist(engine, () -> {}, () -> new ClassicAiAssist.Advisor() {
-            public AiAssistPlan advise(AiAssistState state) throws Exception {
+            public AiAssistPlan advise(AiAssistState state) throws IOException {
                 if (attempts.getAndIncrement() == 0) throw new IOException("모델 로딩 실패");
                 return drop(state);
             }

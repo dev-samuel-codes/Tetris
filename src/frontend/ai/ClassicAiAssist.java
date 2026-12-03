@@ -5,6 +5,7 @@ import frontend.Tetrominoes;
 import frontend.engine.GameEngine;
 import shared.ai.AiAssistPlan;
 import shared.ai.AiAssistState;
+import java.io.IOException;
 import java.util.Locale;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
@@ -38,7 +39,7 @@ public final class ClassicAiAssist {
         this(engine, onChange, () -> {
             final AiMatchClient client = new AiMatchClient();
             return new Advisor() {
-                @Override public AiAssistPlan advise(AiAssistState state) throws Exception {
+                @Override public AiAssistPlan advise(AiAssistState state) throws IOException {
                     return client.assist(state);
                 }
                 @Override public void close() { client.close(); }
@@ -180,7 +181,7 @@ public final class ClassicAiAssist {
         final int token = generation;
         final Resource currentResource = resource;
         worker = new SwingWorker<AiAssistPlan, Void>() {
-            @Override protected AiAssistPlan doInBackground() throws Exception {
+            @Override protected AiAssistPlan doInBackground() throws IOException {
                 return currentResource.acquire().advise(state);
             }
             @Override protected void done() {
@@ -227,11 +228,11 @@ public final class ClassicAiAssist {
     }
 
     interface Advisor {
-        AiAssistPlan advise(AiAssistState state) throws Exception;
+        AiAssistPlan advise(AiAssistState state) throws IOException;
         void close();
     }
 
-    interface AdvisorFactory { Advisor create() throws Exception; }
+    interface AdvisorFactory { Advisor create() throws IOException; }
 
     // 취소가 생성자보다 먼저 끝나도, 나중에 생성된 연결을 반드시 닫습니다.
     private static final class Resource {
@@ -239,7 +240,7 @@ public final class ClassicAiAssist {
         private Advisor advisor;
         private boolean closed;
         Resource(AdvisorFactory factory) { this.factory = factory; }
-        Advisor acquire() throws Exception {
+        Advisor acquire() throws IOException {
             synchronized (this) {
                 if (closed) throw new CancellationException();
                 if (advisor != null) return advisor;

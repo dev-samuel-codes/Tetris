@@ -63,6 +63,16 @@ public class ItemModeEngineTest {
 
     private static void testItemCellRemovedOnLineClear() throws ReflectiveOperationException {
         GameEngine engine = new GameEngine();
+        engine.start();
+        dropWithFilledItemRow(engine, GameEngine.ItemType.SCORE_BOOST);
+
+        if (!GameEngine.ItemType.SCORE_BOOST.getLabel().equals(engine.getLastItemName())) {
+            throw new AssertionError("줄 제거 시 아이템 셀이 사라지면 해당 아이템 효과가 실행되어야 합니다.");
+        }
+    }
+
+    private static void dropWithFilledItemRow(GameEngine engine, GameEngine.ItemType itemType)
+            throws ReflectiveOperationException {
         Field boardField = GameEngine.class.getDeclaredField("board");
         boardField.setAccessible(true);
         Tetrominoes[] board = (Tetrominoes[]) boardField.get(engine);
@@ -72,19 +82,11 @@ public class ItemModeEngineTest {
         GameEngine.ItemType[] itemTypes = (GameEngine.ItemType[]) itemField.get(engine);
 
         for (int x = 0; x < GameEngine.BOARD_WIDTH; x++) {
-            board[(GameEngine.BOARD_HEIGHT - 1) * GameEngine.BOARD_WIDTH + x] = Tetrominoes.LINE_SHAPE;
+            board[x] = Tetrominoes.LINE_SHAPE;
         }
+        itemTypes[3] = itemType;
 
-        int itemCell = (GameEngine.BOARD_HEIGHT - 1) * GameEngine.BOARD_WIDTH + 3;
-        itemTypes[itemCell] = GameEngine.ItemType.SCORE_BOOST;
-
-        Method removeFullLines = GameEngine.class.getDeclaredMethod("removeFullLines");
-        removeFullLines.setAccessible(true);
-        removeFullLines.invoke(engine);
-
-        if (!GameEngine.ItemType.SCORE_BOOST.getLabel().equals(engine.getLastItemName())) {
-            throw new AssertionError("줄 제거 시 아이템 셀이 사라지면 해당 아이템 효과가 실행되어야 합니다.");
-        }
+        engine.dropDown();
     }
 
     private static void testRotationLockItem() throws ReflectiveOperationException {
@@ -93,23 +95,23 @@ public class ItemModeEngineTest {
 
         engine.start();
 
-        Method applyItem = GameEngine.class.getDeclaredMethod("applyItem", GameEngine.ItemType.class);
-        applyItem.setAccessible(true);
-        applyItem.invoke(engine, GameEngine.ItemType.ROTATION_LOCK);
+        dropWithFilledItemRow(engine, GameEngine.ItemType.ROTATION_LOCK);
 
         if (engine.getRotationLockRemaining() != 2) {
             throw new AssertionError("회전 금지 아이템은 다음 2개 블록을 잠가야 합니다.");
         }
 
-        Method newPiece = GameEngine.class.getDeclaredMethod("newPiece");
-        newPiece.setAccessible(true);
         Field nextPieceField = GameEngine.class.getDeclaredField("nextPiece");
         nextPieceField.setAccessible(true);
         Shape nextPiece = (Shape) nextPieceField.get(engine);
 
         for (int pieceNumber = 1; pieceNumber <= 3; pieceNumber++) {
             nextPiece.setShape(Tetrominoes.T_SHAPE);
-            newPiece.invoke(engine);
+            if (pieceNumber == 1) {
+                engine.tick();
+            } else {
+                engine.dropDown();
+            }
             engine.oneLineDown();
             boolean expectedLocked = pieceNumber <= 2;
             if (engine.isRotationLocked() != expectedLocked) {

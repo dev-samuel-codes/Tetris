@@ -166,8 +166,10 @@ public class SidePanel extends JPanel {
 
         Shape preview = new Shape();
         preview.setShape(nextShape);
-        int minX = preview.x(0), maxX = preview.x(0);
-        int minY = preview.y(0), maxY = preview.y(0);
+        int minX = preview.x(0);
+        int maxX = minX;
+        int minY = preview.y(0);
+        int maxY = minY;
         for (int i = 1; i < 4; i++) {
             minX = Math.min(minX, preview.x(i));
             maxX = Math.max(maxX, preview.x(i));
@@ -205,7 +207,7 @@ public class SidePanel extends JPanel {
         int contentX = boxX + padding;
         int contentWidth = Math.max(1, boxWidth - padding * 2);
         if (lastItemType == null) {
-            drawCenteredText(g, "블록/줄 제거 시 발동", Style.BODY_FONT, size * .4,
+            drawCenteredText(g, "블록/줄 제거 시 발동", Style.BODY_FONT.deriveFont((float) (size * .4)),
                     contentX, contentWidth, boxY + (int) (size * .55), Style.MUTED_TEXT);
             // 두 줄로 나눠 작은 창에서도 다섯 아이템을 구분
 
@@ -219,7 +221,7 @@ public class SidePanel extends JPanel {
                 int iconY = boxY + (int) (size * (firstRow ? .8 : 2.1));
                 drawItemIcon(g, ITEM_GUIDE[i], slotX + (slotWidth - iconSize) / 2,
                         iconY, iconSize);
-                drawCenteredText(g, ITEM_GUIDE_LABELS[i], Style.BODY_FONT, size * .32,
+                drawCenteredText(g, ITEM_GUIDE_LABELS[i], Style.BODY_FONT.deriveFont((float) (size * .32)),
                         slotX, slotWidth - 1, iconY + iconSize + (int) (size * .4), Style.MUTED_TEXT);
             }
             return;
@@ -228,7 +230,7 @@ public class SidePanel extends JPanel {
         int iconSize = Math.max(1, Math.min(contentWidth, (int) (size * 1.35)));
         drawItemIcon(g, lastItemType, contentX,
                 boxY + (int) (size * .4), iconSize);
-        drawCenteredText(g, lastItemType.getLabel(), Style.BUTTON_FONT, size * .52,
+        drawCenteredText(g, lastItemType.getLabel(), Style.BUTTON_FONT.deriveFont((float) (size * .52)),
                 contentX + iconSize + padding, contentWidth - iconSize - padding,
                 boxY + (int) (size * 1.15), Style.TEXT);
         g.setColor(Style.MUTED_TEXT);
@@ -284,14 +286,14 @@ public class SidePanel extends JPanel {
         if (!ItemSprites.draw(g, type, x, y, size, size)) {
             g.setColor(Style.ACCENT);
             g.drawRect(x, y, size - 1, size - 1);
-            drawCenteredText(g, "?", Style.MONO_FONT, size * .65,
+            drawCenteredText(g, "?", Style.MONO_FONT.deriveFont((float) (size * .65)),
                     x, size, y + (int) (size * .75), Style.ACCENT);
         }
     }
 
-    private void drawCenteredText(Graphics2D g, String text, Font font, double fontSize,
+    private void drawCenteredText(Graphics2D g, String text, Font font,
             int x, int width, int baseline, Color color) {
-        fitFont(g, font, text, fontSize, width);
+        fitFont(g, font, text, width);
         g.setColor(color);
         g.drawString(text, x + (width - g.getFontMetrics().stringWidth(text)) / 2, baseline);
     }
@@ -336,10 +338,13 @@ public class SidePanel extends JPanel {
     }
 
     private void fitFont(Graphics2D g, Font font, String text, double preferredSize, int maxWidth) {
-        float fontSize = (float) preferredSize;
-        g.setFont(font.deriveFont(fontSize));
+        fitFont(g, font.deriveFont((float) preferredSize), text, maxWidth);
+    }
+
+    private void fitFont(Graphics2D g, Font font, String text, int maxWidth) {
+        g.setFont(font);
         int width = g.getFontMetrics().stringWidth(text);
         if (width > Math.max(1, maxWidth))
-            g.setFont(font.deriveFont(Math.max(1f, fontSize * Math.max(1, maxWidth) / width)));
+            g.setFont(font.deriveFont(Math.max(1f, font.getSize2D() * Math.max(1, maxWidth) / width)));
     }
 }

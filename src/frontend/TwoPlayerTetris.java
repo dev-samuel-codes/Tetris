@@ -15,9 +15,9 @@ public class TwoPlayerTetris extends JFrame {
 
     private Board player1Board;
     private Board player2Board;
-    private Timer gameCheckTimer;
+    private final Timer gameCheckTimer;
     private boolean gameFinished = false;
-    private JButton pauseButton;
+    private final JButton pauseButton;
     private Set<Integer> pressedKeys = new HashSet<>();
     private JDialog resultDialog;
 
@@ -164,9 +164,11 @@ public class TwoPlayerTetris extends JFrame {
 
         if (!player1Alive || !player2Alive) {
             stopMatch();
-            String result = !player1Alive && !player2Alive ? "DRAW · 무승부"
-                    : !player1Alive ? "PLAYER 2 WIN" : "PLAYER 1 WIN";
-            showMatchResult(result);
+            if (!player1Alive && !player2Alive) {
+                showMatchResult("DRAW · 무승부");
+            } else {
+                showMatchResult(player1Alive ? "PLAYER 1 WIN" : "PLAYER 2 WIN");
+            }
         }
     }
 

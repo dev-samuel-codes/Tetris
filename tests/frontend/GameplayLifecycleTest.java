@@ -35,7 +35,8 @@ public final class GameplayLifecycleTest {
     }
 
     private static void verifyPauseAndRestart() throws Exception {
-        Board board = new Board(new JLabel(), new SidePanel(), true);
+        JLabel statusbar = new JLabel();
+        Board board = new Board(statusbar, new SidePanel(), true);
         try {
             board.start();
             int y = board.getEngine().getCurrentY();
@@ -50,7 +51,7 @@ public final class GameplayLifecycleTest {
             board.actionPerformed(new ActionEvent(board, 0, "queued tick"));
             board.hardDrop();
             require(board.getEngine().getCurrentY() == y, "일시정지 중 대기 tick 또는 하드드롭 실행");
-            require(((JLabel) field(Board.class, board, "statusbar")).getText().contains("일시정지"),
+            require(statusbar.getText().contains("일시정지"),
                     "일시정지 상태 안내 누락");
             board.setPaused(false, "계속하기");
             require(timer(board, "timer").isRunning() && timer(board, "clockTimer").isRunning(), "명시적 재개 실패");

@@ -65,13 +65,10 @@ public class GameEngine {
     private boolean pendingBombItem = false;
 	private int numLinesRemoved = 0;
 	private int score = 0;
-	private int classicHighScore = 0;
-	private int itemModeHighScore = 0;
 	private int combo = 0;
     private int maxCombo = 0;
 	private int curX = 0;
 	private int curY = 0;
-	private int accumulatedItemLines = 0;
     private final ItemEffectState itemEffects = new ItemEffectState();
     private Tetrominoes removedItemShape = Tetrominoes.NO_SHAPE;
 	private Shape curPiece = new Shape();
@@ -121,11 +118,13 @@ public class GameEngine {
         nextPiece.setShape(t);
     }
 
+    /**
+     * 줄 수를 누적해 아이템을 발동하던 호출의 호환성을 유지합니다.
+     *
+     * @param linesCleared 이번 블록으로 제거한 줄 수
+     * @return 항상 {@code false}. 아이템 효과는 아이템 칸이 제거될 때 발동합니다.
+     */
     public boolean activateRandomItemForClearedLines(int linesCleared) {
-        if (!itemMode || linesCleared <= 0)
-            return false;
-
-        accumulatedItemLines = 0;
         return false;
     }
 
@@ -151,7 +150,6 @@ public class GameEngine {
         combo = 0;
         maxCombo = 0;
         itemEffects.reset();
-        accumulatedItemLines = 0;
         piecesSinceLastItem = 0;
         nextItemSpawnInterval = randomBetween(ITEM_SPAWN_MIN, ITEM_SPAWN_MAX);
         currentItemType = null;
@@ -450,13 +448,15 @@ public class GameEngine {
 
     private void removeFullLines() {
         int numFullLines = 0;
-        for (int row = BOARD_HEIGHT - 1; row >= 0; --row) {
+        int row = BOARD_HEIGHT - 1;
+        while (row >= 0) {
             if (isFullLine(row)) {
                 ++numFullLines;
                 lastClearedRow = row;
                 handleRemovedLineItems(row);
                 shiftRowsDown(row);
-                row++; // Recheck this row after shifting.
+            } else {
+                --row;
             }
         }
         updateAfterLineClears(numFullLines);
@@ -508,9 +508,6 @@ public class GameEngine {
         }
         isFallingFinished = true;
         curPiece.setShape(Tetrominoes.NO_SHAPE);
-        if (itemMode) {
-            activateRandomItemForClearedLines(numFullLines);
-        }
     }
 
     private void triggerItemEffect(ItemType itemType) {
@@ -591,8 +588,6 @@ public class GameEngine {
 
     public void setItemMode(boolean itemMode) {
         this.itemMode = itemMode;
-        if (!itemMode)
-            accumulatedItemLines = 0;
     }
 
     // 대전에서는 방해 아이템을 상대에게 적용하도록 설정
@@ -651,14 +646,7 @@ public class GameEngine {
     }
 
     public void applyBattleColumnClear() {
-        int column = itemEffectRandom.nextInt(BOARD_WIDTH);
-        for (int y = 0; y < BOARD_HEIGHT; y++) {
-            clearBoardCell(column, y);
-        }
-    }
-
-    private void applyItem(ItemType itemType) {
-        triggerItemEffect(itemType);
+        clearRandomColumn();
     }
 
     // 같은 색 제거 아이템 : 보드에서 target과 같은 색 지움
