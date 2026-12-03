@@ -18,7 +18,7 @@ public class Tetris extends JFrame {
 	JLabel statusbar;
 	private final Board board; // 메뉴로 돌아갈 때 게임 정지에 사용
 	private final String modeName;
-	private JButton pauseButton;
+	private final JButton pauseButton;
     private JButton aiHelpButton;
 	private GameOverDialog gameOverDialog; // 게임 종료 창
 

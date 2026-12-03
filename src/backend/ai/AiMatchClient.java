@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,10 +21,13 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 // Python AI 서비스를 실행하고 입력에 따른 보드 상태를 받아옴
 // 화면이 멈추지 않도록 실행과 응답 대기는 별도 스레드에서 처리
 public final class AiMatchClient implements Closeable {
+    private static final Logger LOGGER = Logger.getLogger(AiMatchClient.class.getName());
     private static final int MAX_LINE = 4096;
     private static final int STDERR_LIMIT = 4096;
     private static final String ELAPSED_TIME_FIELD = "경과 시간";
@@ -176,14 +180,19 @@ public final class AiMatchClient implements Closeable {
         try (Reader reader = new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)) {
             if (!readReplyLines(reader))
                 return;
-            if (!closed.get()) {
-                // 필요한 패키지가 없어 종료된 경우 오류 내용도 함께 확인
-                try { stderrThread.join(100); }
-                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
-            }
+            if (!closed.get()) awaitStderr();
             terminal(new IOException("AI 서비스 프로세스가 응답을 보내기 전에 종료되었습니다."));
         } catch (IOException failure) {
             terminal(new IOException("AI 서비스 출력 연결이 끊어졌습니다.", failure));
+        }
+    }
+
+    // 필요한 패키지가 없어 종료된 경우 오류 내용도 함께 확인
+    private void awaitStderr() {
+        try {
+            stderrThread.join(100);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -213,25 +222,25 @@ public final class AiMatchClient implements Closeable {
     }
 
     private Thread startStderrReader() {
-        Thread thread = new Thread(new Runnable() {
-            @Override public void run() {
-                try (Reader reader = new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8)) {
-                    char[] buffer = new char[512];
-                    int count;
-                    while ((count = reader.read(buffer)) != -1) {
-                        synchronized (stderr) {
-                            stderr.append(buffer, 0, count);
-                            if (stderr.length() > STDERR_LIMIT) stderr.delete(0, stderr.length() - STDERR_LIMIT);
-                        }
-                    }
-                } catch (IOException ignored) {
-                    // 프로세스가 종료되면 출력 연결도 함께 닫힘
+        Thread thread = new Thread(this::readStderr, "tetris-ai-stderr");
+        thread.setDaemon(true);
+        thread.start();
+        return thread;
+    }
+
+    private void readStderr() {
+        try (Reader reader = new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8)) {
+            char[] buffer = new char[512];
+            int count;
+            while ((count = reader.read(buffer)) != -1) {
+                synchronized (stderr) {
+                    stderr.append(buffer, 0, count);
+                    if (stderr.length() > STDERR_LIMIT) stderr.delete(0, stderr.length() - STDERR_LIMIT);
                 }
             }
-        }, "tetris-ai-stderr");
-        thread.setDaemon(true);
-        thread.start(); //run()안에 읽기작업을 시작함.
-        return thread;
+        } catch (IOException error) {
+            LOGGER.log(Level.FINE, "AI 서비스 오류 출력 연결이 닫혔습니다.", error);
+        }
     }
 
     private void terminal(IOException error) {
@@ -268,7 +277,11 @@ public final class AiMatchClient implements Closeable {
     }
 
     private static void closeQuietly(Closeable stream) {
-        try { stream.close(); } catch (IOException ignored) { }
+        try {
+            stream.close();
+        } catch (IOException error) {
+            LOGGER.log(Level.FINE, "AI 서비스 스트림을 닫지 못했습니다.", error);
+        }
     }
 
     static MatchFrame parseFrame(String line) throws IOException {
@@ -306,11 +319,13 @@ public final class AiMatchClient implements Closeable {
                 || (human.isEnded() && ai.getScore() > human.getScore())
                 || (ai.isEnded() && human.getScore() > ai.getScore());
         if (ended != settled) throw invalid("진행 상태");
-        if (ended) {
-            int comparison = Integer.compare(human.getScore(), ai.getScore());
-            String expectedWinner = comparison > 0 ? "HUMAN" : comparison < 0 ? "AI" : "DRAW";
-            if (!expectedWinner.equals(winner)) throw invalid("점수 및 승자 상태");
-        }
+        if (ended && !winnerByScore(human.getScore(), ai.getScore()).equals(winner))
+            throw invalid("점수 및 승자 상태");
+    }
+
+    private static String winnerByScore(int humanScore, int aiScore) {
+        if (humanScore == aiScore) return "DRAW";
+        return humanScore > aiScore ? "HUMAN" : "AI";
     }
 
     static AiAssistPlan parseAssist(String line) throws IOException {
@@ -434,7 +449,9 @@ public final class AiMatchClient implements Closeable {
             Path location = Paths.get(AiMatchClient.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             found = findAncestor(location);
             if (found != null) return found;
-        } catch (Exception ignored) { }
+        } catch (URISyntaxException | RuntimeException error) {
+            LOGGER.log(Level.FINE, "클래스 위치에서 AI 서비스 경로를 확인하지 못했습니다.", error);
+        }
         throw new IOException("AI 서비스가 있는 프로젝트 폴더를 찾을 수 없습니다. -Dtetris.projectRoot로 저장소 경로를 지정해 주세요.");
     }
 

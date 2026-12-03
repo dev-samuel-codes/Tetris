@@ -15,9 +15,14 @@ final class GameScoreSaver {
     static void save(boolean itemMode, String nickname, int score, BiConsumer<String, String> callback) {
         ScoreMode mode = itemMode ? ScoreMode.ITEM : ScoreMode.CLASSIC;
         ScoreManager.saveScore(mode, nickname, score, result -> {
-            String status = result.isSuccess() ? "서버 저장 완료"
-                    : result.isPending() ? "재전송 대기" : "저장 실패";
-            callback.accept(status, result.getMessage() + " · " + result.getDetail());
+            callback.accept(saveStatus(result), result.getMessage() + " · " + result.getDetail());
         });
+    }
+
+    private static String saveStatus(ScoreManager.Result<?> result) {
+        if (result.isSuccess()) {
+            return "서버 저장 완료";
+        }
+        return result.isPending() ? "재전송 대기" : "저장 실패";
     }
 }

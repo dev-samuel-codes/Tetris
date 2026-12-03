@@ -14,11 +14,12 @@ public final class OnlineFrameTest {
         int[] itemTypes = new int[220];
         for (int i = 0; i <= 8; i++) itemTypes[i] = i;
         itemTypes[219] = 8;
-        OnlineFrame.Player player = new OnlineFrame.Player("사무엘", true, 120, 8, true, 3,
-                cells, itemTypes, true, 3, 5);
-        OnlineFrame.Player opponent = new OnlineFrame.Player("친구_2", false, 80, 5, true, 4,
-                new int[220], new int[220], false, 0, 0);
-        OnlineFrame source = new OnlineFrame("ABC123", 1, "PLAYING", -1, "NONE", 54321, 0, player, opponent);
+        OnlineFrame.Player player = new OnlineFrame.Player("사무엘", true, 120, 8, true,
+                new OnlineFrame.Board(3, cells, itemTypes), new OnlineFrame.Effects(true, 3, 5));
+        OnlineFrame.Player opponent = new OnlineFrame.Player("친구_2", false, 80, 5, true,
+                new OnlineFrame.Board(4, new int[220], new int[220]), OnlineFrame.Effects.NONE);
+        OnlineFrame source = new OnlineFrame("ABC123", 1,
+                new OnlineFrame.MatchState("PLAYING", -1, "NONE", 54321, 0), player, opponent);
         String wire = source.encode();
         OnlineFrame copy = OnlineFrame.parse(wire);
         require(copy.getSeat() == 1 && "ABC123".equals(copy.getRoomCode()), "방 및 좌석 왕복");
@@ -43,15 +44,16 @@ public final class OnlineFrameTest {
         int[] returnedItems = player.getItemTypes();
         returnedItems[219] = 0;
         require(player.getItemTypes()[219] == 8, "조회 시 아이템 내부 배열 노출 방지");
-        OnlineFrame empty = new OnlineFrame("123456", 0, "WAITING", -1, "NONE", 0, 0,
-                player, new OnlineFrame.Player(null, false, 0, 0, false, 0,
-                        new int[220], new int[220], false, 0, 0));
+        OnlineFrame empty = new OnlineFrame("123456", 0, new OnlineFrame.MatchState("WAITING", -1, "NONE", 0, 0),
+                player, new OnlineFrame.Player(null, false, 0, 0, false,
+                        new OnlineFrame.Board(0, new int[220], new int[220]), OnlineFrame.Effects.NONE));
         require(OnlineFrame.parse(empty.encode()).getPlayer(1).getNickname().isEmpty(), "빈 자리 왕복");
-        OnlineFrame result = new OnlineFrame("ABC123", 1, "FINISHED", 0, "SCORE", 1000, 0, player, opponent);
+        OnlineFrame result = new OnlineFrame("ABC123", 1,
+                new OnlineFrame.MatchState("FINISHED", 0, "SCORE", 1000, 0), player, opponent);
         require(OnlineFrame.parse(result.encode()).isFinished(), "종료 결과 왕복");
         for (String phase : new String[] { "WAITING", "COUNTDOWN", "PLAYING", "FINISHED" }) {
-            OnlineFrame frame = new OnlineFrame("ABC123", 0, phase, -1, "NONE", 0,
-                    phase.equals("COUNTDOWN") ? 3000 : 0, player, opponent);
+            OnlineFrame frame = new OnlineFrame("ABC123", 0, new OnlineFrame.MatchState(phase, -1, "NONE", 0,
+                    phase.equals("COUNTDOWN") ? 3000 : 0), player, opponent);
             require(phase.equals(OnlineFrame.parse(frame.encode()).getPhase()), "경기 단계 왕복");
         }
         reject(null);
@@ -63,14 +65,25 @@ public final class OnlineFrameTest {
         reject(wire.replace("NONE", "OTHER"));
         String[] parts = wire.split(" ");
         require(parts.length == 31, "아이템 상태를 포함한 토큰 수");
+        String[] legacy = Arrays.copyOf(parts, 23);
+        System.arraycopy(parts, 20, legacy, 16, 7);
+        reject(String.join(" ", legacy)); // 아이템 상태가 없는 이전 형식
         badToken(parts, 3, "2");
         badToken(parts, 5, "2");
         badToken(parts, 5, "0"); // 진행 중 승자가 있을 수 없음
         badToken(parts, 7, "-1");
+        badToken(parts, 7, "１２");
         badToken(parts, 7, "9999999999999999999");
         badToken(parts, 8, "3001");
         badToken(parts, 9, "/w"); // UTF-8 및 URL-safe 토큰 검증
         badToken(parts, 9, "QQ==");
+        badToken(parts, 9, "IQ"); // 허용되지 않는 닉네임 문자 '!'
+        OnlineFrame.Player unicode = new OnlineFrame.Player("𐐀_1-", false, 0, 0, false,
+                new OnlineFrame.Board(0, new int[220], new int[220]), OnlineFrame.Effects.NONE);
+        OnlineFrame unicodeFrame = new OnlineFrame("ABC123", 0,
+                new OnlineFrame.MatchState("WAITING", -1, "NONE", 0, 0), unicode, opponent);
+        require("𐐀_1-".equals(OnlineFrame.parse(unicodeFrame.encode()).getPlayer(0).getNickname()),
+                "보조 평면 문자와 구분자가 포함된 닉네임 왕복");
         badToken(parts, 10, "2");
         badToken(parts, 11, "2147483648");
         badToken(parts, 12, "1.0");

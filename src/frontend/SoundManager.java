@@ -1,6 +1,7 @@
 package frontend;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
 import java.util.HashSet;
 import java.util.Set;
@@ -11,6 +12,8 @@ import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.LineEvent;
+import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.UnsupportedAudioFileException;
 
 /** BGM 재생 요청과 실제 오디오 자원을 함께 관리합니다. */
 public final class SoundManager {
@@ -163,13 +166,13 @@ public final class SoundManager {
     }
 
     /** Clip에 복사된 스트림과 열기에 실패한 Clip도 모두 닫습니다. */
-    private static Clip openClip(URL url) throws Exception {
+    private static Clip openClip(URL url) throws IOException, LineUnavailableException, UnsupportedAudioFileException {
         Clip clip = null;
         try (AudioInputStream stream = AudioSystem.getAudioInputStream(url)) {
             clip = AudioSystem.getClip();
             clip.open(stream);
             return clip;
-        } catch (Exception error) {
+        } catch (IOException | LineUnavailableException | UnsupportedAudioFileException | RuntimeException error) {
             if (clip != null)
                 clip.close();
             throw error;

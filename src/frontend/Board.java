@@ -34,8 +34,6 @@ public class Board extends JPanel implements ActionListener {
     private boolean isStopped = false;
     private boolean wasStarted = false;
     private int elapsedSeconds = 0;
-    private final JLabel statusbar;      // 테스트가 이름으로 접근해서 남겨 둠
-    private final SidePanel sidePanel;   // 테스트가 이름으로 접근해서 남겨 둠
     private final transient BoardHud hud;
     private final transient BoardEffects effects;
     private final transient BoardPainter painter;
@@ -65,8 +63,6 @@ public class Board extends JPanel implements ActionListener {
     public Board(JLabel statusbar, SidePanel sidePanel, boolean itemMode) {
         setFocusable(true);
         setBackground(Style.BACKGROUND);
-        this.sidePanel = sidePanel;
-        this.statusbar = statusbar;
         this.engine.setItemMode(itemMode);
         this.playerNickname = ScoreManager.getNickname();
         aiAssist = new ClassicAiAssist(engine, this::updateView);

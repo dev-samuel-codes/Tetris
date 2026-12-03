@@ -21,17 +21,32 @@ import javax.swing.plaf.basic.BasicButtonUI;
 // 아이콘·제목·설명·행동을 같은 위치에 표시하는 실제 메뉴 버튼
 // 나중에 모드별 안내가 늘어나면 설명 데이터와 그리기를 나눠도 괜찮을 것 같음
 public final class ModeCard extends JButton {
+    public enum BlockIcon {
+        T(1, Style.ACCENT, new int[][] {{0, 0}, {1, 0}, {2, 0}, {1, 1}}),
+        S(2, Style.GREEN, new int[][] {{1, 0}, {2, 0}, {0, 1}, {1, 1}}),
+        Z(3, Style.PINK, new int[][] {{0, 0}, {1, 0}, {1, 1}, {2, 1}});
+
+        private final int number;
+        private final Color color;
+        private final int[][] cells;
+
+        BlockIcon(int number, Color color, int[][] cells) {
+            this.number = number;
+            this.color = color;
+            this.cells = cells;
+        }
+    }
+
     private final String title;
     private final String[] description;
     private final String action;
     private final String disabledAction;
     private final Color surface;
     private final Color ink;
-    private final Color block;
-    private final int shape;
+    private final BlockIcon blockIcon;
 
     public ModeCard(String title, String[] description, String action, String disabledAction,
-                    Color surface, Color ink, Color block, int shape) {
+                    Color surface, Color ink, BlockIcon blockIcon) {
         super(title);
         this.title = title;
         this.description = description.clone();
@@ -39,8 +54,7 @@ public final class ModeCard extends JButton {
         this.disabledAction = disabledAction;
         this.surface = surface;
         this.ink = ink;
-        this.block = block;
-        this.shape = shape;
+        this.blockIcon = blockIcon;
         setUI(new BasicButtonUI());
         setOpaque(false);
         setContentAreaFilled(false);
@@ -97,10 +111,13 @@ public final class ModeCard extends JButton {
             // 기본 크기에서는 기존 세로 배치와 여백을 그대로 사용
             boolean compact = getHeight() <= 250;
             int inset = compact ? 18 : 24;
-            int unit = compact ? (getHeight() <= 145 ? 14 : 18) : 28;
+            int unit = 28;
+            if (compact) {
+                unit = getHeight() <= 145 ? 14 : 18;
+            }
             int blockY = (compact ? 14 : 26) + (pressed ? 1 : 0);
             // 블록 그리기
-            drawBlocks(g, inset, blockY, unit, active ? block : mix(block, surface, .24f));
+            drawBlocks(g, inset, blockY, unit, active ? blockIcon.color : mix(blockIcon.color, surface, .24f));
 
             int lineY = blockY + unit * 2 + (compact ? 21 : 67);
             // 제목 그리기
@@ -148,7 +165,7 @@ public final class ModeCard extends JButton {
         g.setColor(backgroundColor(hover, pressed));
         g.fillRect(1, 1, getWidth() - 2, getHeight() - 2);
         // 맨 위 색 띠
-        g.setColor(active ? block : mix(block, surface, .65f));
+        g.setColor(active ? blockIcon.color : mix(blockIcon.color, surface, .65f));
         g.fillRect(1, 1, getWidth() - 2, 3);
         // 카드 테두리
         g.setColor(borderColor(focused, hover));
@@ -182,7 +199,7 @@ public final class ModeCard extends JButton {
     // 설명 문구 그리기
     private void paintDescription(Graphics2D g, boolean active, int inset, int lineY, boolean compact) {
         g.setFont(Style.BODY_FONT.deriveFont(13f));
-        g.setColor(active ? mix(ink, surface, .25f) : mix(ink, surface, .38f));
+        g.setColor(mix(ink, surface, active ? .25f : .38f));
         int y = lineY;
         for (String line : description) {
             drawFitted(g, line, inset, y, getWidth() - inset * 2);
@@ -194,13 +211,13 @@ public final class ModeCard extends JButton {
     private void paintActionArea(Graphics2D g, boolean compact, boolean active, int inset, boolean hover, int actionY) {
         int actionHeight = compact ? 32 : 40;
         float strength = hover || hasFocus() ? .26f : .13f; // 중첩 삼항 연산자는 따로 분리
-        g.setColor(active ? mix(surface, block, strength) : surface);
+        g.setColor(active ? mix(surface, blockIcon.color, strength) : surface);
         g.fillRect(inset - 8, actionY - actionHeight + 15, getWidth() - 2 * inset + 16, actionHeight);
     }
 
     // 행동 문구 그리기
     private void paintCaption(Graphics2D g, boolean active, Color text, boolean compact, int inset, int actionY) {
-        g.setColor(active ? block : text);
+        g.setColor(active ? blockIcon.color : text);
         g.setFont(Style.BUTTON_FONT.deriveFont(compact ? 13f : 14f));
         String caption = active ? action : disabledAction;
         drawFitted(g, caption, inset, actionY, getWidth() - inset * 2 - 30);
@@ -220,17 +237,16 @@ public final class ModeCard extends JButton {
     private void paintNumber(Graphics2D g, int inset, boolean compact) {
         g.setFont(Style.MONO_FONT.deriveFont(12f));
         g.setColor(Style.MUTED_TEXT);
-        String number = String.format("%02d", shape + 1);
+        String number = String.format("%02d", blockIcon.number);
         g.drawString(number, getWidth() - inset - g.getFontMetrics().stringWidth(number), compact ? 14 : 38);
     }
 
     // 실제 4칸 블록을 표시하고 한쪽 면만 살짝 어둡게 그려 깊이 표현
     private void drawBlocks(Graphics2D g, int x, int y, int unit, Color color) {
-        int[][] cells = shape == 0 ? new int[][] {{0, 0}, {1, 0}, {2, 0}, {1, 1}}
-                : shape == 1 ? new int[][] {{1, 0}, {2, 0}, {0, 1}, {1, 1}}
-                : new int[][] {{0, 0}, {1, 0}, {1, 1}, {2, 1}};
-        for (int[] cell : cells) {
-            int bx = x + cell[0] * unit, by = y + cell[1] * unit, size = unit - 3;
+        int size = unit - 3;
+        for (int[] cell : blockIcon.cells) {
+            int bx = x + cell[0] * unit;
+            int by = y + cell[1] * unit;
             g.setColor(mix(color, Color.BLACK, .18f));
             g.fillRect(bx, by, size, size);
             g.setColor(color);

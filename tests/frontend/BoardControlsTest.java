@@ -31,9 +31,10 @@ public final class BoardControlsTest {
     }
 
     private static void verifyClassic() throws Exception {
-        Board board = createBoard();
+        SidePanel panel = new SidePanel();
+        Board board = createBoard(panel);
         try {
-            verifyDirections(board, key -> classicKey(board, key), KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT,
+            verifyDirections(board, panel, key -> classicKey(board, key), KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT,
                     "클래식");
             verifyBlocked(board, key -> classicKey(board, key), KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT,
                     "클래식");
@@ -43,8 +44,10 @@ public final class BoardControlsTest {
     }
 
     private static void verifyTwoPlayer() throws Exception {
-        Board first = createBoard();
-        Board second = createBoard();
+        SidePanel firstPanel = new SidePanel();
+        SidePanel secondPanel = new SidePanel();
+        Board first = createBoard(firstPanel);
+        Board second = createBoard(secondPanel);
         first.disableDefaultKeys();
         second.disableDefaultKeys();
         try {
@@ -58,8 +61,8 @@ public final class BoardControlsTest {
             Method input = TwoPlayerTetris.class.getDeclaredMethod("handleKeyInput", KeyEvent.class);
             input.setAccessible(true);
             Keys keys = key -> input.invoke(window, event(first, key));
-            verifyDirections(first, keys, KeyEvent.VK_A, KeyEvent.VK_D, "2인 1P");
-            verifyDirections(second, keys, KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, "2인 2P");
+            verifyDirections(first, firstPanel, keys, KeyEvent.VK_A, KeyEvent.VK_D, "2인 1P");
+            verifyDirections(second, secondPanel, keys, KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, "2인 2P");
             verifyBlocked(first, keys, KeyEvent.VK_A, KeyEvent.VK_D, "2인 1P");
             verifyBlocked(second, keys, KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, "2인 2P");
         } finally {
@@ -69,7 +72,7 @@ public final class BoardControlsTest {
     }
 
     private static void verifyPauseAndDropEdges() throws Exception {
-        Board board = createBoard();
+        Board board = createBoard(new SidePanel());
         try {
             prepare(board, 0);
             classicKey(board, GameSettings.getPauseKey());
@@ -116,17 +119,16 @@ public final class BoardControlsTest {
                 0, 0, key, KeyEvent.CHAR_UNDEFINED));
     }
 
-    private static Board createBoard() {
-        Board board = new Board(new JLabel(), new SidePanel(), false);
+    private static Board createBoard(SidePanel panel) {
+        Board board = new Board(new JLabel(), panel, false);
         board.getEngine().start();
         return board;
     }
 
-    private static void verifyDirections(Board board, Keys keys, int left, int right, String mode)
+    private static void verifyDirections(Board board, SidePanel panel, Keys keys, int left, int right, String mode)
             throws Exception {
         for (int score : new int[] { 0, 199, 200, 250 }) {
             prepare(board, score);
-            SidePanel panel = (SidePanel) get(Board.class, board, "sidePanel");
             panel.setScore(-1);
             panel.setLevel(2); // 이동 후 공통 화면 갱신이 실행되는지 확인
             // 레벨 효과는 낙하 속도만 바뀌므로 이동 방향은 그대로 유지

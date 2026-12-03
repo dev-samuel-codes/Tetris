@@ -756,10 +756,10 @@ public final class OnlineMatchWindow extends JFrame {
             g.fillRect(left, top, width, fogHeight - size);
 
             GradientPaint gradient = new GradientPaint(
-                    left,
+                    (float) left,
                     (float) top + fogHeight - size,
                     new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), 245),
-                    left,
+                    (float) left,
                     (float) top + fogHeight,
                     new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), 0)
             );

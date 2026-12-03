@@ -61,7 +61,7 @@ final class BoardPainter {
 
         // 콤보별 색상 주황,금,보라
         int comboShown = effects.comboShown();
-        Color color = comboShown >= 4 ? Style.PINK : comboShown == 3 ? Style.GOLD : Style.ACCENT;
+        Color color = comboColor(comboShown);
 
         Graphics2D effect = (Graphics2D) g.create();
         try {
@@ -80,6 +80,13 @@ final class BoardPainter {
         }
     }
 
+    private Color comboColor(int combo) {
+        if (combo >= 4) {
+            return Style.PINK;
+        }
+        return combo == 3 ? Style.GOLD : Style.ACCENT;
+    }
+
     // 안개 아이템 : 보드 위쪽 가림, 경계는 1칸마다 흐리게 품
     private static final int FOG_ROWS = 8;
     private void drawFog(Graphics2D g, BoardLayout layout) {
@@ -88,19 +95,19 @@ final class BoardPainter {
         int size = layout.size;
         int width = layout.width();
         int fogHeight = FOG_ROWS * size;
-        Color fog = new Color(0x5A, 0x60, 0x6E);
-        int fogAlpha = 225;
+        int gradientBottom = top + fogHeight;
+        int gradientTop = gradientBottom - size;
+        Color fog = new Color(0x5A, 0x60, 0x6E, 225);
 
         // 위쪽 : 거의 안보임
-        g.setColor(new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), fogAlpha));
+        g.setColor(fog);
         g.fillRect(left, top, width, fogHeight - size);
 
         // 마지막 : 그라데이션
-        g.setPaint(new GradientPaint(left, top + fogHeight - size,
-                new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), fogAlpha),
-                left, top + fogHeight,
+        g.setPaint(new GradientPaint((float) left, (float) gradientTop, fog,
+                (float) left, (float) gradientBottom,
                 new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), 0)));
-        g.fillRect(left, top + fogHeight - size, width, size);
+        g.fillRect(left, gradientTop, width, size);
 
         // 먹구름 글자를 가운데 표시
         String text = "먹구름";
@@ -234,11 +241,12 @@ final class BoardPainter {
         g.drawRect(left + size / 2, top + size, size * 9, size * 3);
         g.setFont(Style.MONO_FONT.deriveFont(size * 0.62f));
         g.setColor(Style.ACCENT);
-        drawCentered(g, "LEVEL " + currentLevel, centerX, top + (int) (2.15 * size));
+        double titleOffsetInCells = 2.15;
+        drawCentered(g, "LEVEL " + currentLevel, centerX, top + (int) (titleOffsetInCells * size));
         g.setFont(Style.BODY_FONT.deriveFont(size * 0.43f));
         g.setColor(Style.TEXT);
         String description = "블록이 더 빠르게 떨어집니다";
-        drawCentered(g, description, centerX, top + (int) (3.15 * size));
+        drawCentered(g, description, centerX, top + (int) ((titleOffsetInCells + 1) * size));
     }
 
     private void drawCentered(Graphics2D g, String text, int centerX, int baselineY) {

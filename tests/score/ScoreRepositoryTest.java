@@ -14,10 +14,30 @@ public final class ScoreRepositoryTest {
 
     public static void main(String[] args) throws Exception {
         verifyModePersistence();
+        verifyTieBreakAndUnicode();
         verifyFailedSaveIsolation();
         verifyCapacityIsolation();
         verifyCorruptFileAndLock();
         System.out.println("ScoreRepositoryTest: " + checks + " checks passed");
+    }
+
+    private static void verifyTieBreakAndUnicode() throws Exception {
+        Path directory = Files.createTempDirectory("tetris-score-ranking-");
+        // 보조 평면의 한 글자는 UTF-16 코드 단위 두 개이지만 닉네임에서는 한 글자입니다.
+        String letter = new String(Character.toChars(0x10400));
+        String name = "123456789012345" + letter;
+        try (ScoreRepository scores = new ScoreRepository(directory)) {
+            scores.submit("bob", 120);
+            scores.submit("alice", 120);
+            scores.submit(name, 200);
+            expectIllegal(() -> scores.submit(name + "X", 300), "17글자 닉네임 거부");
+            ScoreRepository.RankingPage page = scores.ranking(0, 3);
+            require(page.rows.size() == 3 && name.equals(ScoreRepository.decodeNicknameToken(
+                    page.rows.get(0).nicknameToken)), "보조 평면 문자를 포함한 16글자 닉네임과 점수 내림차순");
+            require("alice".equals(ScoreRepository.decodeNicknameToken(page.rows.get(1).nicknameToken))
+                    && "bob".equals(ScoreRepository.decodeNicknameToken(page.rows.get(2).nicknameToken)),
+                    "동점인 경우 닉네임 오름차순");
+        }
     }
 
     private static void verifyModePersistence() throws Exception {

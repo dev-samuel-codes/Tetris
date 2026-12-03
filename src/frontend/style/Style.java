@@ -4,10 +4,12 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Font;
+import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.LayoutManager;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.FocusAdapter;
@@ -82,8 +84,8 @@ public final class Style {
                 super.paintComponent(graphics);
                 Graphics2D g = (Graphics2D) graphics.create();
                 try {
-                    g.setPaint(new java.awt.GradientPaint(0, 0, new Color(0x1A2030),
-                            getWidth(), getHeight(), BACKGROUND));
+                    g.setPaint(new GradientPaint(new Point(), new Color(0x1A2030),
+                            new Point(getWidth(), getHeight()), BACKGROUND));
                     g.fillRect(0, 0, getWidth(), getHeight());
                     g.setColor(new Color(231, 183, 101, 100));
                     g.fillRect(0, 0, getWidth(), 2);

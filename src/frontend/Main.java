@@ -26,7 +26,6 @@ import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 import javax.swing.JTextField;
@@ -133,20 +132,20 @@ public class Main extends JFrame {
         modeHeading.add(label("게임 모드", Style.TEXT, Style.BUTTON_FONT.deriveFont(16f)), BorderLayout.WEST);
         JPanel modes = transparent(new GridLayout(1, 3, 14, 0));
         ModeCard classicButton = new ModeCard("클래식", new String[] { "한 줄씩 쌓아 올리는 나만의 기록", "줄 제거 · 콤보 · 최고 점수" }, "게임 시작", "닉네임 적용 후 시작",
-                Style.CLASSIC_BUTTON, Style.TEXT, Style.ACCENT, 0);
+                Style.CLASSIC_BUTTON, Style.TEXT, ModeCard.BlockIcon.T);
         // 닉네임이 저장되기 전에는 싱글 게임을 시작하지 않음
         classicButton.setEnabled(!playerName.isEmpty());
         classicButton.setToolTipText(playerName.isEmpty() ? "닉네임을 적용하면 게임을 시작할 수 있습니다." : "클래식 게임 시작");
         classicButton.addActionListener(e ->
                 openGameWindow(new Tetris(GameSettings.getResolution())));
         ModeCard itemButton = new ModeCard("아이템", new String[] { "블록 속 아이템으로 만드는 반전", "폭탄 · 줄 제거 · 점수 보너스" }, "게임 시작", "닉네임 적용 후 시작",
-                Style.ITEM_BUTTON, Style.TEXT, Style.GREEN, 1);
+                Style.ITEM_BUTTON, Style.TEXT, ModeCard.BlockIcon.S);
         itemButton.setEnabled(!playerName.isEmpty());
         itemButton.setToolTipText(playerName.isEmpty() ? "닉네임을 적용하면 게임을 시작할 수 있습니다." : "아이템 게임 시작");
         itemButton.addActionListener(e ->
                 openGameWindow(new Tetris(GameSettings.getResolution(), "아이템")));
         ModeCard multiplayerButton = new ModeCard("멀티플레이", new String[] { "함께할 때 더 짜릿한 점수 대결", "1PC 2인 · AI · 온라인" }, "모드 보기", "준비 중",
-                Style.MULTIPLAYER_BUTTON, Style.TEXT, Style.PINK, 2);
+                Style.MULTIPLAYER_BUTTON, Style.TEXT, ModeCard.BlockIcon.Z);
         multiplayerButton.addActionListener(e -> showMultiplayerMenu());
         modes.add(classicButton);
         modes.add(itemButton);
@@ -222,13 +221,13 @@ public class Main extends JFrame {
         JPanel modes = transparent(new GridLayout(1, 3, 14, 0));
         ModeCard twoPlayerButton = new ModeCard("1PC 2인 게임",
                 new String[] { "한 컴퓨터에서 나란히 플레이", "두 사람이 함께하는 로컬 대전" },
-                "2인 게임 시작", "준비 중", Style.PANEL, Style.TEXT, Style.ACCENT, 0);
+                "2인 게임 시작", "준비 중", Style.PANEL, Style.TEXT, ModeCard.BlockIcon.T);
         ModeCard aiButton = new ModeCard("AI 대전",
                 new String[] { "나에게 맞는 상대와 실력 겨루기", "5단계 난이도 · 같은 블록 순서" },
-                "난이도 선택", "준비 중", Style.PANEL, Style.TEXT, Style.GREEN, 1);
+                "난이도 선택", "준비 중", Style.PANEL, Style.TEXT, ModeCard.BlockIcon.S);
         ModeCard networkButton = new ModeCard("네트워크 대전",
                 new String[] { "방 코드를 공유하고 친구 초대", "같은 블록 순서 · 1:1 점수 대결" },
-                "대기방 열기", "준비 중", Style.PANEL, Style.TEXT, Style.PINK, 2);
+                "대기방 열기", "준비 중", Style.PANEL, Style.TEXT, ModeCard.BlockIcon.Z);
         // 구현된 대전 모드는 각각의 게임 화면으로 연결
         twoPlayerButton.addActionListener(e ->
                 openGameWindow(new TwoPlayerTetris()));
@@ -607,34 +606,6 @@ public class Main extends JFrame {
         getRootPane().setDefaultButton(defaultButton);
         revalidate();
         repaint();
-    }
-
-    private void showComingSoon(String mode) {
-        JPanel content = transparent(new BorderLayout(0, 10));
-        content.add(label(mode, Style.TEXT, Style.BUTTON_FONT.deriveFont(20f)), BorderLayout.NORTH);
-        content.add(label("이 기능은 준비 중입니다.", Style.MUTED_TEXT, Style.BODY_FONT), BorderLayout.CENTER);
-        JButton confirm = createButton("확인");
-        confirm.setPreferredSize(new Dimension(96, 40));
-        JOptionPane pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE,
-                JOptionPane.DEFAULT_OPTION, null, new Object[] { confirm });
-        pane.setBackground(Style.BACKGROUND);
-        pane.setBorder(BorderFactory.createEmptyBorder(20, 20, 18, 20));
-        // 준비 안내도 메뉴와 같은 표면을 사용하고 확인·창 닫기는 기존 모달 동작 유지
-        themeDialogPanels(pane);
-        javax.swing.JDialog dialog = pane.createDialog(this, "Tetris");
-        confirm.addActionListener(e -> dialog.dispose());
-        dialog.getRootPane().setDefaultButton(confirm);
-        dialog.setVisible(true);
-        dialog.dispose();
-    }
-
-    private void themeDialogPanels(java.awt.Component component) {
-        if (component instanceof JPanel)
-            component.setBackground(Style.BACKGROUND);
-        if (component instanceof java.awt.Container) {
-            for (java.awt.Component child : ((java.awt.Container) component).getComponents())
-                themeDialogPanels(child);
-        }
     }
 
     // Swing 화면을 UI 전용 스레드에서 생성
