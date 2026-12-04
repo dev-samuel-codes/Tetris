@@ -17,7 +17,7 @@ final class FramePacer implements AutoCloseable {
     private final long intervalNanos;
     private final Callable<Runnable> requestFrame;
     private final Consumer<Throwable> onFailure;
-    private ScheduledFuture<?> scheduled;
+    private ScheduledFuture<?> nextRequest;
     private boolean paused = true;
     private boolean closed;
     private int phase = IDLE;
@@ -39,9 +39,9 @@ final class FramePacer implements AutoCloseable {
         pauseVersion++;
         if (paused) {
             if (phase == SCHEDULED) {
-                scheduled.cancel(false);
+                nextRequest.cancel(false);
                 scheduleVersion++;
-                scheduled = null;
+                nextRequest = null;
                 phase = IDLE;
             }
         } else if (phase == IDLE) {
@@ -52,7 +52,7 @@ final class FramePacer implements AutoCloseable {
     private void schedule(long delayNanos) {
         phase = SCHEDULED;
         final long scheduledVersion = ++scheduleVersion;
-        scheduled = executor.schedule(() -> request(scheduledVersion), delayNanos, TimeUnit.NANOSECONDS);
+        nextRequest = executor.schedule(() -> request(scheduledVersion), delayNanos, TimeUnit.NANOSECONDS);
     }
 
     private void request(long scheduledVersion) {
@@ -119,8 +119,8 @@ final class FramePacer implements AutoCloseable {
             return;
         closed = true;
         paused = true;
-        if (scheduled != null)
-            scheduled.cancel(false);
-        scheduled = null;
+        if (nextRequest != null)
+            nextRequest.cancel(false);
+        nextRequest = null;
     }
 }

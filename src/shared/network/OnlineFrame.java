@@ -21,17 +21,18 @@ public final class OnlineFrame {
     private final long elapsedMillis;
     private final long countdownMillis;
     private final Player[] players;
+    private static final String FINISHED = "FINISHED";
 
     public OnlineFrame(String roomCode, int seat, String phase, int winner, String reason,
             long elapsedMillis, long countdownMillis, Player first, Player second) {
         if (roomCode == null || !roomCode.matches("[A-Z0-9]{6}") || seat < 0 || seat > 1
-                || !oneOf(phase, "WAITING", "COUNTDOWN", "PLAYING", "FINISHED")
+                || !oneOf(phase, "WAITING", "COUNTDOWN", "PLAYING", FINISHED)
                 || winner < -1 || winner > 1
                 || !oneOf(reason, "NONE", "SCORE", "DISCONNECT", "LEFT", "EXPIRED")
                 || elapsedMillis < 0 || countdownMillis < 0 || countdownMillis > 3000
                 || first == null || second == null)
             throw new IllegalArgumentException("온라인 경기 상태가 올바르지 않습니다.");
-        if (!"FINISHED".equals(phase) && (winner != -1 || !"NONE".equals(reason)))
+        if (!FINISHED.equals(phase) && (winner != -1 || !"NONE".equals(reason)))
             throw new IllegalArgumentException("진행 중인 경기에는 승패 결과가 없습니다.");
         this.roomCode = roomCode;
         this.seat = seat;
@@ -51,7 +52,7 @@ public final class OnlineFrame {
     public long getElapsedMillis() { return elapsedMillis; }
     public long getCountdownMillis() { return countdownMillis; }
     public Player getPlayer(int index) { return players[index]; }
-    public boolean isFinished() { return "FINISHED".equals(phase); }
+    public boolean isFinished() { return FINISHED.equals(phase); }
 
     public String encode() {
         StringBuilder line = new StringBuilder("ONLINE/1 STATE ");
