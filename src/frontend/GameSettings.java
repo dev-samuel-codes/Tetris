@@ -12,7 +12,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 
@@ -24,6 +26,10 @@ public final class GameSettings {
     private static final String[] ACTION_NAMES = {
             "왼쪽 이동", "오른쪽 이동", "왼쪽 회전", "오른쪽 회전", "한 칸 하강", "즉시 낙하", "일시정지"
     };
+    private static final List<Integer> CONTROL_KEYS = Arrays.asList(
+            KeyEvent.VK_TAB, KeyEvent.VK_ENTER, KeyEvent.VK_SHIFT, KeyEvent.VK_CONTROL,
+            KeyEvent.VK_ALT, KeyEvent.VK_META, KeyEvent.VK_ALT_GRAPH, KeyEvent.VK_WINDOWS,
+            KeyEvent.VK_CONTEXT_MENU, KeyEvent.VK_CAPS_LOCK, KeyEvent.VK_NUM_LOCK, KeyEvent.VK_SCROLL_LOCK);
     private static Settings settings = new Settings();
     private static Path file;
     private static String saveError;
@@ -42,13 +48,13 @@ public final class GameSettings {
     public static synchronized int getHardDropKey() { return settings.keys[5]; }
     public static synchronized int getPauseKey() { return settings.keys[6]; }
 
-    public static void setLeftKey(int key) { setKey(0, key); }
-    public static void setRightKey(int key) { setKey(1, key); }
-    public static void setRotateLeftKey(int key) { setKey(2, key); }
-    public static void setRotateRightKey(int key) { setKey(3, key); }
-    public static void setSoftDropKey(int key) { setKey(4, key); }
-    public static void setHardDropKey(int key) { setKey(5, key); }
-    public static void setPauseKey(int key) { setKey(6, key); }
+    public static synchronized void setLeftKey(int key) { setKey(0, key); }
+    public static synchronized void setRightKey(int key) { setKey(1, key); }
+    public static synchronized void setRotateLeftKey(int key) { setKey(2, key); }
+    public static synchronized void setRotateRightKey(int key) { setKey(3, key); }
+    public static synchronized void setSoftDropKey(int key) { setKey(4, key); }
+    public static synchronized void setHardDropKey(int key) { setKey(5, key); }
+    public static synchronized void setPauseKey(int key) { setKey(6, key); }
 
     public static synchronized Resolution getResolution() { return settings.resolution; }
 
@@ -117,7 +123,7 @@ public final class GameSettings {
                 + keyName(keys[6]) + " 일시정지 / 재개";
     }
 
-    private static synchronized void setKey(int action, int key) {
+    private static void setKey(int action, int key) {
         validateKey(key);
         for (int i = 0; i < settings.keys.length; i++) {
             if (i != action && settings.keys[i] == key)
@@ -132,25 +138,10 @@ public final class GameSettings {
         if (key <= KeyEvent.VK_UNDEFINED || key > 0xffff
                 || KeyEvent.getKeyText(key).startsWith("Unknown keyCode"))
             throw new IllegalArgumentException("사용할 수 없는 키입니다.");
-        switch (key) {
-            case KeyEvent.VK_ESCAPE:
-                throw new IllegalArgumentException("Esc는 취소와 메뉴 이동에 사용하는 키입니다.");
-            case KeyEvent.VK_TAB:
-            case KeyEvent.VK_ENTER:
-            case KeyEvent.VK_SHIFT:
-            case KeyEvent.VK_CONTROL:
-            case KeyEvent.VK_ALT:
-            case KeyEvent.VK_META:
-            case KeyEvent.VK_ALT_GRAPH:
-            case KeyEvent.VK_WINDOWS:
-            case KeyEvent.VK_CONTEXT_MENU:
-            case KeyEvent.VK_CAPS_LOCK:
-            case KeyEvent.VK_NUM_LOCK:
-            case KeyEvent.VK_SCROLL_LOCK:
-                throw new IllegalArgumentException("제어 키 대신 문자·숫자·방향 키를 선택해 주세요.");
-            default:
-                break;
-        }
+        if (key == KeyEvent.VK_ESCAPE)
+            throw new IllegalArgumentException("Esc는 취소와 메뉴 이동에 사용하는 키입니다.");
+        if (CONTROL_KEYS.contains(key))
+            throw new IllegalArgumentException("제어 키 대신 문자·숫자·방향 키를 선택해 주세요.");
     }
 
     private static void validateVolume(int volume) {
@@ -174,33 +165,40 @@ public final class GameSettings {
                 values.load(reader);
             }
             Settings loaded = new Settings();
-            try {
-                loaded.resolution = Resolution.valueOf(values.getProperty("resolution", "MEDIUM"));
-            } catch (IllegalArgumentException ignored) {
-                // 이 항목만 기본값을 사용합니다.
-            }
+            loaded.resolution = readResolution(values, loaded.resolution);
             loaded.musicVolume = readVolume(values, "musicVolume", loaded.musicVolume);
             loaded.effectsVolume = readVolume(values, "effectsVolume", loaded.effectsVolume);
             loaded.muted = "true".equalsIgnoreCase(values.getProperty("muted", "false"));
-            boolean validKeys = true;
-            Set<Integer> assigned = new HashSet<>();
-            for (int i = 0; i < ACTIONS.length; i++) {
-                try {
-                    int key = Integer.parseInt(values.getProperty("key." + ACTIONS[i], String.valueOf(loaded.keys[i])));
-                    validateKey(key);
-                    if (!assigned.add(key))
-                        validKeys = false;
-                    loaded.keys[i] = key;
-                } catch (IllegalArgumentException ignored) {
-                    validKeys = false;
-                }
-            }
-            // 일부 키만 복구하면 다른 동작의 사용자 키와 충돌할 수 있어 키 묶음을 함께 복구합니다.
-            if (!validKeys)
-                loaded.keys = new Settings().keys;
+            loaded.keys = readKeys(values, loaded.keys);
             settings = loaded;
         } catch (IOException | IllegalArgumentException | SecurityException error) {
             saveError = "설정 파일을 읽지 못해 기본 설정으로 시작했습니다. " + error.getMessage();
+        }
+    }
+
+    private static Resolution readResolution(Properties values, Resolution fallback) {
+        try {
+            return Resolution.valueOf(values.getProperty("resolution", fallback.name()));
+        } catch (IllegalArgumentException ignored) {
+            return fallback;
+        }
+    }
+
+    // 키가 하나라도 잘못되거나 중복되면 충돌을 막기 위해 전체 키를 기본값으로 복구합니다.
+    private static int[] readKeys(Properties values, int[] defaults) {
+        int[] keys = new int[ACTIONS.length];
+        Set<Integer> assigned = new HashSet<>();
+        try {
+            for (int i = 0; i < ACTIONS.length; i++) {
+                int key = Integer.parseInt(values.getProperty("key." + ACTIONS[i], String.valueOf(defaults[i])));
+                validateKey(key);
+                if (!assigned.add(key))
+                    return defaults;
+                keys[i] = key;
+            }
+            return keys;
+        } catch (IllegalArgumentException ignored) {
+            return defaults;
         }
     }
 
@@ -235,11 +233,7 @@ public final class GameSettings {
             try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
                 channel.force(true);
             }
-            try {
-                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException error) {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-            }
+            replaceFile(temporary, file);
             settings = updated;
             saveError = null;
         } catch (IOException | IllegalArgumentException | SecurityException error) {
@@ -252,6 +246,14 @@ public final class GameSettings {
                     // 원래 저장 오류를 유지합니다.
                 }
             }
+        }
+    }
+
+    private static void replaceFile(Path source, Path destination) throws IOException {
+        try {
+            Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException error) {
+            Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
