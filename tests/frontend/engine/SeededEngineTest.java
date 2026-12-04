@@ -1,5 +1,6 @@
 package frontend.engine;
 
+import frontend.Shape;
 import frontend.Tetrominoes;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -7,6 +8,7 @@ import java.lang.reflect.Method;
 // 같은 블록 순번의 공정성과 줄 삭제 후 최상단 중복을 검증합니다.
 public final class SeededEngineTest {
     public static void main(String[] args) throws Exception {
+        checkShapeTemplates();
         GameEngine first = new GameEngine(101L);
         GameEngine second = new GameEngine(101L);
         GameEngine different = new GameEngine(102L);
@@ -51,6 +53,23 @@ public final class SeededEngineTest {
             check(engine.getScore() == points[rows] + 20, "연속 줄 삭제의 콤보 10점");
         }
         System.out.println("SeededEngineTest passed");
+    }
+
+    private static void checkShapeTemplates() {
+        Shape shape = new Shape();
+        shape.setShape(Tetrominoes.LineShape);
+        Shape rotated = shape.rotateRight();
+        shape.setShape(Tetrominoes.SquareShape);
+        shape.setShape(Tetrominoes.LineShape);
+        for (int i = 0; i < 4; i++) {
+            check(shape.x(i) == 0 && shape.y(i) == i - 1, "원본 블록 좌표 보존");
+            check(rotated.x(i) == 1 - i && rotated.y(i) == 0, "회전한 블록 좌표 독립");
+        }
+        for (int i = 0; i < 1000; i++) {
+            shape.setRandomShape();
+            check(shape.getShape() != Tetrominoes.NoShape && shape.getShape() != Tetrominoes.BombShape,
+                    "무작위 일반 블록에서 빈칸과 폭탄 제외");
+        }
     }
 
     private static void check(boolean value, String message) {
