@@ -33,10 +33,10 @@ import java.io.IOException;
 import java.text.NumberFormat;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.AbstractAction;
@@ -289,10 +289,10 @@ public final class AiMatchWindow extends JFrame {
     }
 
     private Runnable requestFrame(Session current, AiMatchClient client) throws IOException {
-        String command = current.commands.poll();
+        String command = current.pendingCommand.getAndSet(null);
         final MatchFrame frame = client.step(command == null ? "WAIT" : command);
         if (HARD_DROP_COMMAND.equals(command) || frame.getHuman().isEnded())
-            current.commands.clear();
+            current.pendingCommand.set(null);
         if (frame.isEnded()) {
             current.playing = false;
             current.closeClient();
@@ -364,7 +364,7 @@ public final class AiMatchWindow extends JFrame {
 
     private void fail(final Session failed, final Throwable error) {
         failed.playing = false;
-        failed.commands.clear();
+        failed.pendingCommand.set(null);
         if (failed.pacer != null)
             failed.pacer.close();
         failed.closeClient();
@@ -463,10 +463,9 @@ public final class AiMatchWindow extends JFrame {
                         || latestFrame == null || latestFrame.getHuman().isEnded())
                     return;
 
-                if (HARD_DROP_COMMAND.equals(command))
-                    current.commands.clear();
-
-                current.commands.offer(command);
+                // 즉시 낙하는 대기 중인 입력을 덮어쓰고, 나머지는 빈 슬롯에만 저장한다.
+                current.pendingCommand.getAndUpdate(pending ->
+                        pending == null || HARD_DROP_COMMAND.equals(command) ? command : pending);
             }
         });
 
@@ -482,7 +481,7 @@ public final class AiMatchWindow extends JFrame {
         pressedKeys.clear();
         Session current = session;
         if (current != null)
-            current.commands.clear();
+            current.pendingCommand.set(null);
     }
 
     private boolean isCurrent(Session candidate) {
@@ -498,7 +497,7 @@ public final class AiMatchWindow extends JFrame {
             return;
         previous.cancelled = true;
         previous.playing = false;
-        previous.commands.clear();
+        previous.pendingCommand.set(null);
         if (previous.pacer != null)
             previous.pacer.close();
         previous.executor.shutdownNow();
@@ -632,7 +631,7 @@ public final class AiMatchWindow extends JFrame {
 
     private static final class Session {
         final long generation;
-        final ArrayBlockingQueue<String> commands = new ArrayBlockingQueue<String>(1);
+        final AtomicReference<String> pendingCommand = new AtomicReference<>();
         final ScheduledExecutorService executor;
         private AiMatchClient client;
         volatile boolean cancelled;
