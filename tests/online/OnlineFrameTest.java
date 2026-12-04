@@ -14,12 +14,18 @@ public final class OnlineFrameTest {
         int[] itemTypes = new int[220];
         for (int i = 0; i <= 8; i++) itemTypes[i] = i;
         itemTypes[219] = 8;
-        OnlineFrame.Player player = new OnlineFrame.Player("사무엘", true, 120, 8, true, 3,
-                cells, itemTypes, true, 3, 5);
-        OnlineFrame.Player opponent = new OnlineFrame.Player("친구_2", false, 80, 5, true, 4,
-                new int[220], new int[220], false, 0, 0);
-        OnlineFrame source = new OnlineFrame("ABC123", 1, "PLAYING", -1, "NONE", 54321, 0, player, opponent);
+        OnlineFrame.Player player = new OnlineFrame.Player("사무엘", true, 120, 8, true,
+                new OnlineFrame.BoardState(3, cells, itemTypes), new OnlineFrame.Effects(true, 3, 5));
+        OnlineFrame.Player opponent = new OnlineFrame.Player("친구_2", false, 80, 5, true,
+                new OnlineFrame.BoardState(4, new int[220], new int[220]), OnlineFrame.Effects.NONE);
+        OnlineFrame source = new OnlineFrame("ABC123", 1,
+                new OnlineFrame.MatchState("PLAYING", -1, "NONE", 54321, 0), player, opponent);
         String wire = source.encode();
+        String zeros = new String(new char[220]).replace('\0', '0');
+        String expected = "ONLINE/1 STATE ABC123 1 PLAYING -1 NONE 54321 0 7IKs66y07JeY 1 120 8 1 3 "
+                + "7" + zeros.substring(2) + "1 012345678" + zeros.substring(10) + "8 1 3 5 "
+                + "7Lmc6rWsXzI 0 80 5 1 4 " + zeros + " " + zeros + " 0 0 0";
+        require(wire.equals(expected), "기존 온라인 프레임의 필드 순서와 인코딩 유지");
         OnlineFrame copy = OnlineFrame.parse(wire);
         require(copy.getSeat() == 1 && "ABC123".equals(copy.getRoomCode()), "방 및 좌석 왕복");
         require(copy.getPlayer(0).getNickname().equals("사무엘"), "한글 닉네임 왕복");
@@ -43,15 +49,17 @@ public final class OnlineFrameTest {
         int[] returnedItems = player.getItemTypes();
         returnedItems[219] = 0;
         require(player.getItemTypes()[219] == 8, "조회 시 아이템 내부 배열 노출 방지");
-        OnlineFrame empty = new OnlineFrame("123456", 0, "WAITING", -1, "NONE", 0, 0,
-                player, new OnlineFrame.Player(null, false, 0, 0, false, 0,
-                        new int[220], new int[220], false, 0, 0));
+        OnlineFrame empty = new OnlineFrame("123456", 0, new OnlineFrame.MatchState("WAITING", -1, "NONE", 0, 0),
+                player, new OnlineFrame.Player(null, false, 0, 0, false,
+                        new OnlineFrame.BoardState(0, new int[220], new int[220]), OnlineFrame.Effects.NONE));
         require(OnlineFrame.parse(empty.encode()).getPlayer(1).getNickname().isEmpty(), "빈 자리 왕복");
-        OnlineFrame result = new OnlineFrame("ABC123", 1, "FINISHED", 0, "SCORE", 1000, 0, player, opponent);
+        OnlineFrame result = new OnlineFrame("ABC123", 1,
+                new OnlineFrame.MatchState("FINISHED", 0, "SCORE", 1000, 0), player, opponent);
         require(OnlineFrame.parse(result.encode()).isFinished(), "종료 결과 왕복");
         for (String phase : new String[] { "WAITING", "COUNTDOWN", "PLAYING", "FINISHED" }) {
-            OnlineFrame frame = new OnlineFrame("ABC123", 0, phase, -1, "NONE", 0,
-                    phase.equals("COUNTDOWN") ? 3000 : 0, player, opponent);
+            OnlineFrame.MatchState state = new OnlineFrame.MatchState(phase, -1, "NONE", 0,
+                    phase.equals("COUNTDOWN") ? 3000 : 0);
+            OnlineFrame frame = new OnlineFrame("ABC123", 0, state, player, opponent);
             require(phase.equals(OnlineFrame.parse(frame.encode()).getPhase()), "경기 단계 왕복");
         }
         reject(null);
@@ -71,6 +79,11 @@ public final class OnlineFrameTest {
         badToken(parts, 8, "3001");
         badToken(parts, 9, "/w"); // UTF-8 및 URL-safe 토큰 검증
         badToken(parts, 9, "QQ==");
+        badToken(parts, 9, "QS8"); // 닉네임에 허용되지 않는 기호
+        String[] unicode = parts.clone();
+        unicode[9] = "8J2UuA"; // 보조 평면 문자 U+1D538
+        require("𝔸".equals(OnlineFrame.parse(String.join(" ", unicode)).getPlayer(0).getNickname()),
+                "기본 다국어 평면 밖의 글자도 한 코드 포인트로 처리");
         badToken(parts, 10, "2");
         badToken(parts, 11, "2147483648");
         badToken(parts, 12, "1.0");

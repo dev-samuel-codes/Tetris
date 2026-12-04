@@ -114,8 +114,8 @@ public final class OnlineUiTest {
         require(view.name.getText().contains("두번째"), "좌석 1 닉네임 누락");
         require(view.metrics.getText().contains("40점") && view.metrics.getText().contains("3줄"), "점수와 줄수 표시 오류");
         require(view.next.shape == 7, "다음 블록 표시 오류");
-        view.update(new OnlineFrame.Player("두번째", false, 0, 0, false, 0,
-                new int[220], new int[220], false, 0, 0), false);
+        view.update(new OnlineFrame.Player("두번째", false, 0, 0, false,
+                new OnlineFrame.BoardState(0, new int[220], new int[220]), OnlineFrame.Effects.NONE), false);
         require(!view.canvas.ended, "경기 시작 전 게임오버가 표시됩니다");
         require("03:01".equals(OnlineMatchWindow.formatElapsedTime(181999)), "서버 경과 시간 표시 오류");
         require("시작까지 3초".equals(OnlineMatchWindow.statusText(frame("COUNTDOWN", -1, "NONE", 3000))), "카운트다운 표시 오류");
@@ -132,9 +132,11 @@ public final class OnlineUiTest {
         int[] items = new int[220];
         items[0] = 8;
         items[219] = 1;
-        OnlineFrame source = new OnlineFrame("AB1234", 1, "PLAYING", -1, "NONE", 0, 0,
+        OnlineFrame source = new OnlineFrame("AB1234", 1,
+                new OnlineFrame.MatchState("PLAYING", -1, "NONE", 0, 0),
                 frame("PLAYING", -1, "NONE", 0).getPlayer(0),
-                new OnlineFrame.Player("두번째", true, 40, 3, true, 7, cells, items, true, 2, 4));
+                new OnlineFrame.Player("두번째", true, 40, 3, true,
+                        new OnlineFrame.BoardState(7, cells, items), new OnlineFrame.Effects(true, 2, 4)));
         try (FakeServer server = new FakeServer(socket -> {
             writer(socket).println("TETRIS/1 READY");
             reader(socket).readLine();
@@ -335,11 +337,11 @@ public final class OnlineUiTest {
     }
 
     private static OnlineFrame frame(String phase, int winner, String reason, long countdown) {
-        return new OnlineFrame("AB1234", 1, phase, winner, reason, 181999, countdown,
-                new OnlineFrame.Player("첫번째", true, 10, 1, true, 3,
-                        new int[220], new int[220], false, 0, 0),
-                new OnlineFrame.Player("두번째", true, 40, 3, true, 7,
-                        new int[220], new int[220], false, 0, 0));
+        return new OnlineFrame("AB1234", 1, new OnlineFrame.MatchState(phase, winner, reason, 181999, countdown),
+                new OnlineFrame.Player("첫번째", true, 10, 1, true,
+                        new OnlineFrame.BoardState(3, new int[220], new int[220]), OnlineFrame.Effects.NONE),
+                new OnlineFrame.Player("두번째", true, 40, 3, true,
+                        new OnlineFrame.BoardState(7, new int[220], new int[220]), OnlineFrame.Effects.NONE));
     }
 
     private static BufferedReader reader(Socket socket) throws IOException {

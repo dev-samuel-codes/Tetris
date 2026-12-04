@@ -21,9 +21,9 @@ final class OnlineMatchSnapshot {
             elapsed = Math.max(0, end - room.startAt);
         }
         long countdown = room.phase == Phase.COUNTDOWN ? Math.max(0, room.startAt - now) : 0;
-        return new OnlineFrame(room.code, connection.seat, room.phase.name(), room.winner, room.reason,
-                TimeUnit.NANOSECONDS.toMillis(elapsed), TimeUnit.NANOSECONDS.toMillis(countdown),
-                player(room.players[0]), player(room.players[1]));
+        OnlineFrame.MatchState match = new OnlineFrame.MatchState(room.phase.name(), room.winner, room.reason,
+                TimeUnit.NANOSECONDS.toMillis(elapsed), TimeUnit.NANOSECONDS.toMillis(countdown));
+        return new OnlineFrame(room.code, connection.seat, match, player(room.players[0]), player(room.players[1]));
     }
 
     // 플레이어의 보드와 아이템 상태를 네트워크 전송용으로 만듦
@@ -31,15 +31,15 @@ final class OnlineMatchSnapshot {
         int[] cells = new int[GameEngine.BOARD_WIDTH * GameEngine.BOARD_HEIGHT];
         int[] itemTypes = new int[GameEngine.BOARD_WIDTH * GameEngine.BOARD_HEIGHT];
         if (connection == null)
-            return new OnlineFrame.Player("", false, 0, 0, false, 0,
-                    cells, itemTypes, false, 0, 0);
+            return new OnlineFrame.Player("", false, 0, 0, false,
+                    new OnlineFrame.BoardState(0, cells, itemTypes), OnlineFrame.Effects.NONE);
         GameEngine engine = connection.engine;
         copySettledBoard(engine, cells, itemTypes);
         overlayFallingPiece(engine, cells, itemTypes);
         return new OnlineFrame.Player(connection.nickname, connection.ready,
                 engine.getScore(), engine.getNumLinesRemoved(), engine.isStarted(),
-                engine.getNextShape().ordinal(), cells, itemTypes, engine.isFogActive(),
-                engine.getFogRemaining(), engine.getRotationLockRemaining());
+                new OnlineFrame.BoardState(engine.getNextShape().ordinal(), cells, itemTypes),
+                new OnlineFrame.Effects(engine.isFogActive(), engine.getFogRemaining(), engine.getRotationLockRemaining()));
     }
 
     private static void copySettledBoard(GameEngine engine, int[] cells, int[] itemTypes) {
