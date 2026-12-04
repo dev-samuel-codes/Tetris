@@ -28,7 +28,7 @@ public class Board extends JPanel implements ActionListener {
     final static int BOARD_WIDTH = GameEngine.BOARD_WIDTH;
     final static int BOARD_HEIGHT = GameEngine.BOARD_HEIGHT;
 
-    private final GameEngine engine = new GameEngine();
+    private final transient GameEngine engine = new GameEngine();
     private final Timer timer;
     private final Timer clockTimer;
     private boolean isStopped = false;
@@ -36,9 +36,9 @@ public class Board extends JPanel implements ActionListener {
     private int elapsedSeconds = 0;
     private final JLabel statusbar;      // 테스트가 이름으로 접근해서 남겨 둠
     private final SidePanel sidePanel;   // 테스트가 이름으로 접근해서 남겨 둠
-    private final BoardHud hud;
-    private final BoardEffects effects;
-    private final BoardPainter painter;
+    private final transient BoardHud hud;
+    private final transient BoardEffects effects;
+    private final transient BoardPainter painter;
     private final String playerNickname;
     private int currentLevel = 1;
     private String scoreSaveStatus = "";
@@ -47,10 +47,10 @@ public class Board extends JPanel implements ActionListener {
     private String pauseReason = "잠시 쉬어 가세요";
     private final Set<Integer> pressedKeys = new HashSet<>();
     private final Map<Integer, Runnable> keyActions = new HashMap<>();
-    private final ClassicAiAssist aiAssist;
+    private final transient ClassicAiAssist aiAssist;
     private boolean wasAiAssistBusy;
 
-    private GameOverListener gameOverListener;
+    private transient GameOverListener gameOverListener;
 
     // 게임 종료 인터페이스
     public interface GameOverListener {
