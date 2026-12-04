@@ -56,7 +56,7 @@ final class OnlineMatchSnapshot {
 
     private static void overlayFallingPiece(GameEngine engine, int[] cells, int[] itemTypes) {
         Tetrominoes shape = engine.getCurrentShape();
-        if (!engine.isStarted() || shape == Tetrominoes.NoShape)
+        if (!engine.isStarted() || shape == Tetrominoes.NO_SHAPE)
             return;
         GameEngine.ItemType item = engine.getCurrentItemType();
         for (int i = 0; i < 4; i++) {

@@ -30,7 +30,7 @@ public class ItemModeEngineTest {
 
         engine.triggerBombItem();
         engine.start();
-        if (engine.getCurrentShape() == Tetrominoes.BombShape) {
+        if (engine.getCurrentShape() == Tetrominoes.BOMB_SHAPE) {
             throw new AssertionError("폭탄 아이템은 1x1 폭탄 미노로 등장하면 안 됩니다.");
         }
 
@@ -73,7 +73,7 @@ public class ItemModeEngineTest {
         GameEngine.ItemType[] itemTypes = (GameEngine.ItemType[]) itemField.get(engine);
 
         for (int x = 0; x < GameEngine.BOARD_WIDTH; x++) {
-            board[(GameEngine.BOARD_HEIGHT - 1) * GameEngine.BOARD_WIDTH + x] = Tetrominoes.LineShape;
+            board[(GameEngine.BOARD_HEIGHT - 1) * GameEngine.BOARD_WIDTH + x] = Tetrominoes.LINE_SHAPE;
         }
 
         int itemCell = (GameEngine.BOARD_HEIGHT - 1) * GameEngine.BOARD_WIDTH + 3;
@@ -100,12 +100,12 @@ public class ItemModeEngineTest {
         // 위쪽 줄의 색 제거로 아래쪽 줄에 빈칸이 생기면 한 줄만 점수에 반영되어야 합니다.
         int width = GameEngine.BOARD_WIDTH;
         for (int x = 0; x < width; x++) {
-            board[x] = Tetrominoes.SquareShape;
-            board[width + x] = Tetrominoes.LineShape;
+            board[x] = Tetrominoes.SQUARE_SHAPE;
+            board[width + x] = Tetrominoes.LINE_SHAPE;
         }
-        board[0] = Tetrominoes.LineShape;
+        board[0] = Tetrominoes.LINE_SHAPE;
         items[width] = GameEngine.ItemType.COLOR_CLEAR;
-        board[2 * width + 1] = Tetrominoes.TShape;
+        board[2 * width + 1] = Tetrominoes.T_SHAPE;
         items[2 * width + 1] = GameEngine.ItemType.SCORE_BOOST;
 
         Method clear = GameEngine.class.getDeclaredMethod("removeFullLines");
@@ -113,10 +113,10 @@ public class ItemModeEngineTest {
         clear.invoke(engine);
 
         if (engine.getScore() != 10 || engine.getNumLinesRemoved() != 1 || engine.getLastClearedRow() != 1
-                || engine.shapeAt(0, 0) != Tetrominoes.NoShape || engine.shapeAt(1, 0) != Tetrominoes.SquareShape) {
+                || engine.shapeAt(0, 0) != Tetrominoes.NO_SHAPE || engine.shapeAt(1, 0) != Tetrominoes.SQUARE_SHAPE) {
             throw new AssertionError("위쪽 줄의 아이템 효과를 적용한 뒤 아래쪽 줄을 검사해야 합니다.");
         }
-        if (engine.shapeAt(1, 1) != Tetrominoes.TShape || engine.getItemTypeAt(1, 1) != GameEngine.ItemType.SCORE_BOOST
+        if (engine.shapeAt(1, 1) != Tetrominoes.T_SHAPE || engine.getItemTypeAt(1, 1) != GameEngine.ItemType.SCORE_BOOST
                 || engine.isItemCell(1, 2)) {
             throw new AssertionError("블록과 아이템 정보가 함께 한 줄 내려와야 합니다.");
         }
@@ -141,7 +141,7 @@ public class ItemModeEngineTest {
         Shape nextPiece = (Shape) nextPieceField.get(engine);
 
         for (int pieceNumber = 1; pieceNumber <= 3; pieceNumber++) {
-            nextPiece.setShape(Tetrominoes.TShape);
+            nextPiece.setShape(Tetrominoes.T_SHAPE);
             newPiece.invoke(engine);
             engine.oneLineDown();
             boolean expectedLocked = pieceNumber <= 2;
@@ -186,7 +186,7 @@ public class ItemModeEngineTest {
         Tetrominoes[] board = (Tetrominoes[]) boardField.get(engine);
 
         for (int x = 0; x < GameEngine.BOARD_WIDTH; x++) {
-            board[(GameEngine.BOARD_HEIGHT - 1) * GameEngine.BOARD_WIDTH + x] = Tetrominoes.LineShape;
+            board[(GameEngine.BOARD_HEIGHT - 1) * GameEngine.BOARD_WIDTH + x] = Tetrominoes.LINE_SHAPE;
         }
 
         Method removeFullLines = GameEngine.class.getDeclaredMethod("removeFullLines");
@@ -194,7 +194,7 @@ public class ItemModeEngineTest {
         removeFullLines.invoke(engine);
 
         for (int x = 0; x < GameEngine.BOARD_WIDTH; x++) {
-            if (engine.shapeAt(x, GameEngine.BOARD_HEIGHT - 1) != Tetrominoes.NoShape) {
+            if (engine.shapeAt(x, GameEngine.BOARD_HEIGHT - 1) != Tetrominoes.NO_SHAPE) {
                 throw new AssertionError("줄 삭제 후 마지막 행은 비워야 합니다.");
             }
         }

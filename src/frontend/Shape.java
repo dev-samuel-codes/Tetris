@@ -16,7 +16,7 @@ public class Shape {
 	private int itemCellIndex = -1;
 
 	public Shape() {
-		setShape(Tetrominoes.NoShape);
+		setShape(Tetrominoes.NO_SHAPE);
 	}
 
 	public void setShape(Tetrominoes shape) {
@@ -69,7 +69,7 @@ public class Shape {
 	}
 
 	public void setRandomShape() {
-		int index = ThreadLocalRandom.current().nextInt(1, Tetrominoes.BombShape.ordinal());
+		int index = ThreadLocalRandom.current().nextInt(1, Tetrominoes.BOMB_SHAPE.ordinal());
 		setShape(Tetrominoes.values()[index]);
 	}
 
@@ -90,7 +90,7 @@ public class Shape {
 	}
 
 	public Shape rotateLeft() {
-		if (pieceShape == Tetrominoes.SquareShape)
+		if (pieceShape == Tetrominoes.SQUARE_SHAPE)
 			return this;
 
 		Shape result = new Shape();
@@ -105,7 +105,7 @@ public class Shape {
 	}
 
 	public Shape rotateRight() {
-		if (pieceShape == Tetrominoes.SquareShape)
+		if (pieceShape == Tetrominoes.SQUARE_SHAPE)
 			return this;
 
 		Shape result = new Shape();

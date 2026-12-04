@@ -64,7 +64,7 @@ public class GameEngine {
 	private int curX = 0;
 	private int curY = 0;
     private final ItemEffectState itemEffects = new ItemEffectState();
-    private Tetrominoes removedItemShape = Tetrominoes.NoShape;
+    private Tetrominoes removedItemShape = Tetrominoes.NO_SHAPE;
 	private Shape curPiece = new Shape();
 	private final Shape nextPiece = new Shape(); // 다음에 나올 블록 (미리보기용)
 	private final Tetrominoes[] board = new Tetrominoes[BOARD_WIDTH * BOARD_HEIGHT];
@@ -77,7 +77,7 @@ public class GameEngine {
     private void refillBag() {
         bag = new ArrayList<>();
         for (Tetrominoes t : Tetrominoes.values()) {
-            if (t != Tetrominoes.NoShape && t != Tetrominoes.BombShape) {
+            if (t != Tetrominoes.NO_SHAPE && t != Tetrominoes.BOMB_SHAPE) {
                 bag.add(t);
             }
         }
@@ -223,7 +223,7 @@ public class GameEngine {
     }
 
     private boolean canControlPiece() {
-        return isStarted && !isPaused && curPiece.getShape() != Tetrominoes.NoShape;
+        return isStarted && !isPaused && curPiece.getShape() != Tetrominoes.NO_SHAPE;
     }
 
     // 고정된 칸과 현재 블록을 분리하여 현재 위치에서 AI 경로를 요청합니다.
@@ -339,7 +339,7 @@ public class GameEngine {
 
     private void clearBoard() {
         for (int i = 0; i < board.length; ++i) {
-            board[i] = Tetrominoes.NoShape;
+            board[i] = Tetrominoes.NO_SHAPE;
             boardItemTypes[i] = null;
         }
     }
@@ -394,7 +394,7 @@ public class GameEngine {
         curY = BOARD_HEIGHT - 1 + curPiece.minY();
 
         if (!tryMove(curPiece, curX, curY)) {
-            curPiece.setShape(Tetrominoes.NoShape);
+            curPiece.setShape(Tetrominoes.NO_SHAPE);
             isStarted = false;
         }
     }
@@ -433,7 +433,7 @@ public class GameEngine {
             score += COMBO_BONUS;
         }
         isFallingFinished = true;
-        curPiece.setShape(Tetrominoes.NoShape);
+        curPiece.setShape(Tetrominoes.NO_SHAPE);
         if (itemMode) {
             activateRandomItemForClearedLines(cleared);
         }
@@ -441,7 +441,7 @@ public class GameEngine {
 
     private boolean isFullRow(int row) {
         for (int x = 0; x < BOARD_WIDTH; x++) {
-            if (shapeAt(x, row) == Tetrominoes.NoShape) {
+            if (shapeAt(x, row) == Tetrominoes.NO_SHAPE) {
                 return false;
             }
         }
@@ -468,7 +468,7 @@ public class GameEngine {
         System.arraycopy(board, source, board, destination, length);
         System.arraycopy(boardItemTypes, source, boardItemTypes, destination, length);
         int top = toIndex(0, BOARD_HEIGHT - 1);
-        Arrays.fill(board, top, board.length, Tetrominoes.NoShape);
+        Arrays.fill(board, top, board.length, Tetrominoes.NO_SHAPE);
         Arrays.fill(boardItemTypes, top, boardItemTypes.length, null);
     }
 
@@ -613,7 +613,7 @@ public class GameEngine {
 
     // 같은 색 제거 아이템 : 보드에서 target과 같은 색 지움
     private void clearSameShape(Tetrominoes target) {
-        if (target == null || target == Tetrominoes.NoShape)
+        if (target == null || target == Tetrominoes.NO_SHAPE)
             return;
         for (int y = 0; y < BOARD_HEIGHT; y++) {
             for (int x = 0; x < BOARD_WIDTH; x++) {
@@ -629,7 +629,7 @@ public class GameEngine {
 
         int index = toIndex(x, y);
         ItemType removedItem = boardItemTypes[index];
-        board[index] = Tetrominoes.NoShape;
+        board[index] = Tetrominoes.NO_SHAPE;
         boardItemTypes[index] = null;
 
         if (removedItem != null) {
@@ -700,7 +700,7 @@ public class GameEngine {
 
     public Tetrominoes shapeAt(int x, int y) {
         if (x < 0 || x >= BOARD_WIDTH || y < 0 || y >= BOARD_HEIGHT)
-            return Tetrominoes.NoShape;
+            return Tetrominoes.NO_SHAPE;
         return board[toIndex(x, y)];
     }
 
@@ -727,7 +727,7 @@ public class GameEngine {
             if (boardX < 0 || boardX >= BOARD_WIDTH
                     || boardY < 0 || boardY >= BOARD_HEIGHT)
                 return false;
-            if (shapeAt(boardX, boardY) != Tetrominoes.NoShape)
+            if (shapeAt(boardX, boardY) != Tetrominoes.NO_SHAPE)
                 return false;
         }
         return true;
