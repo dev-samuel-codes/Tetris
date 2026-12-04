@@ -1,6 +1,7 @@
 package backend.network;
 
 import backend.network.OnlineMatchService.Connection;
+import backend.network.OnlineMatchService.Phase;
 import backend.network.OnlineMatchService.Room;
 import frontend.Tetrominoes;
 import frontend.engine.GameEngine;
@@ -14,13 +15,15 @@ final class OnlineMatchSnapshot {
 
     static OnlineFrame capture(Connection connection, long now) {
         Room room = connection.room;
-        long elapsed = room.startAt == 0 || "COUNTDOWN".equals(room.phase)
-                || "WAITING".equals(room.phase) ? 0
-                : Math.max(0, ("FINISHED".equals(room.phase) ? room.finishedAt : now) - room.startAt);
-        long countdown = "COUNTDOWN".equals(room.phase) ? Math.max(0, room.startAt - now) : 0;
-        return new OnlineFrame(room.code, connection.seat, room.phase, room.winner, room.reason,
-                TimeUnit.NANOSECONDS.toMillis(elapsed), TimeUnit.NANOSECONDS.toMillis(countdown),
-                player(room.players[0]), player(room.players[1]));
+        long elapsed = 0;
+        if (room.startAt != 0 && room.phase != Phase.COUNTDOWN && room.phase != Phase.WAITING) {
+            long end = room.phase == Phase.FINISHED ? room.finishedAt : now;
+            elapsed = Math.max(0, end - room.startAt);
+        }
+        long countdown = room.phase == Phase.COUNTDOWN ? Math.max(0, room.startAt - now) : 0;
+        OnlineFrame.MatchState match = new OnlineFrame.MatchState(room.phase.name(), room.winner, room.reason,
+                TimeUnit.NANOSECONDS.toMillis(elapsed), TimeUnit.NANOSECONDS.toMillis(countdown));
+        return new OnlineFrame(room.code, connection.seat, match, player(room.players[0]), player(room.players[1]));
     }
 
     // 플레이어의 보드와 아이템 상태를 네트워크 전송용으로 만듦
@@ -28,15 +31,15 @@ final class OnlineMatchSnapshot {
         int[] cells = new int[GameEngine.BOARD_WIDTH * GameEngine.BOARD_HEIGHT];
         int[] itemTypes = new int[GameEngine.BOARD_WIDTH * GameEngine.BOARD_HEIGHT];
         if (connection == null)
-            return new OnlineFrame.Player("", false, 0, 0, false, 0,
-                    cells, itemTypes, false, 0, 0);
+            return new OnlineFrame.Player("", false, 0, 0, false,
+                    new OnlineFrame.BoardState(0, cells, itemTypes), OnlineFrame.Effects.NONE);
         GameEngine engine = connection.engine;
         copySettledBoard(engine, cells, itemTypes);
         overlayFallingPiece(engine, cells, itemTypes);
         return new OnlineFrame.Player(connection.nickname, connection.ready,
                 engine.getScore(), engine.getNumLinesRemoved(), engine.isStarted(),
-                engine.getNextShape().ordinal(), cells, itemTypes, engine.isFogActive(),
-                engine.getFogRemaining(), engine.getRotationLockRemaining());
+                new OnlineFrame.BoardState(engine.getNextShape().ordinal(), cells, itemTypes),
+                new OnlineFrame.Effects(engine.isFogActive(), engine.getFogRemaining(), engine.getRotationLockRemaining()));
     }
 
     private static void copySettledBoard(GameEngine engine, int[] cells, int[] itemTypes) {
@@ -53,7 +56,7 @@ final class OnlineMatchSnapshot {
 
     private static void overlayFallingPiece(GameEngine engine, int[] cells, int[] itemTypes) {
         Tetrominoes shape = engine.getCurrentShape();
-        if (!engine.isStarted() || shape == Tetrominoes.NoShape)
+        if (!engine.isStarted() || shape == Tetrominoes.NO_SHAPE)
             return;
         GameEngine.ItemType item = engine.getCurrentItemType();
         for (int i = 0; i < 4; i++) {

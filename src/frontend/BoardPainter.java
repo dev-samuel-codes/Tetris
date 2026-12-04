@@ -132,7 +132,7 @@ final class BoardPainter {
 
     private void drawPieces(Graphics2D g, BoardLayout layout) {
         // 현재 블록이 착지할 위치를 반투명하게 표시 (안개아이템 시 제외)
-        if (!engine.isFogActive() && engine.getCurrentShape() != Tetrominoes.NoShape) {
+        if (!engine.isFogActive() && engine.getCurrentShape() != Tetrominoes.NO_SHAPE) {
             drawGhostPiece(g, layout);
         }
 
@@ -140,14 +140,14 @@ final class BoardPainter {
             int row = BOARD_HEIGHT - i - 1;
             for (int col = 0; col < BOARD_WIDTH; ++col) {
                 Tetrominoes shape = engine.shapeAt(col, row);
-                if (shape != Tetrominoes.NoShape) {
+                if (shape != Tetrominoes.NO_SHAPE) {
                     BlockPainter.drawSquare(g, layout.cellX(col), layout.cellY(row), layout.size,
                             shape, engine.getItemTypeAt(col, row));
                 }
             }
         }
 
-        if (engine.getCurrentShape() != Tetrominoes.NoShape) {
+        if (engine.getCurrentShape() != Tetrominoes.NO_SHAPE) {
             for (int i = 0; i < 4; ++i) {
                 int x = engine.getCurrentX() + engine.getPieceX(i);
                 int y = engine.getCurrentY() - engine.getPieceY(i);

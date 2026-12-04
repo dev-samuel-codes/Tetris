@@ -24,6 +24,8 @@ public final class AiMatchClientTest {
         testEarlyVictory();
         testInvalidFrames();
         testPersistentProcess();
+        testLineEndings();
+        testReplyOverflow();
         testFailures();
         testCloseCancelsRequest();
         System.out.println("AiMatchClientTest: " + checks + " checks passed");
@@ -171,6 +173,27 @@ public final class AiMatchClientTest {
         check(service.waitFor(2, TimeUnit.SECONDS), "close 후 자식 프로세스 종료");
     }
 
+    private static void testLineEndings() throws Exception {
+        try (AiMatchClient client = new AiMatchClient(fakeProcess("crlf"), 2000, 500)) {
+            check(client.start(AiDifficulty.NORMAL, 42L).getElapsedTicks() == 0, "CRLF 시작 응답");
+            check(client.step("WAIT").getElapsedTicks() == 1, "CRLF 연속 응답");
+        }
+        expectStartupFailure(fakeProcess("empty-ready"), "시작 응답");
+    }
+
+    private static void testReplyOverflow() throws Exception {
+        Process process = fakeProcess("overflow");
+        try (AiMatchClient client = new AiMatchClient(process, 2000, 500)) {
+            // 첫 응답을 가져오기 전에 이미 큐가 가득 찰 수도 있습니다.
+            try {
+                client.start(AiDifficulty.NORMAL, 42L);
+            } catch (IOException overflow) {
+                check(overflow.getMessage().contains("너무 많은 응답"), "응답 대기열 초과 원인 전달");
+            }
+            check(process.waitFor(3, TimeUnit.SECONDS), "응답 대기열 초과 시 자식 프로세스 종료");
+        }
+    }
+
     private static void testFailures() throws Exception {
         Process wrongReady = fakeProcess("wrong-ready");
         expectStartupFailure(wrongReady, "시작 응답");
@@ -281,7 +304,9 @@ public final class AiMatchClientTest {
         }
         if ("hang-startup".equals(mode)) { Thread.sleep(10000); return; }
         if ("wrong-ready".equals(mode)) { System.out.println("READY\t1"); System.out.flush(); return; }
-        System.out.println("READY\t2");
+        if ("empty-ready".equals(mode)) { System.out.println(); System.out.flush(); return; }
+        String newline = "crlf".equals(mode) ? "\r\n" : "\n";
+        System.out.print("READY\t2" + newline);
         System.out.flush();
         BufferedReader reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         int ticks = 0;
@@ -291,6 +316,11 @@ public final class AiMatchClientTest {
             if ("error".equals(mode)) { System.out.println("ERROR\tModuleNotFoundError: test dependency"); }
             else if ("invalid-frame".equals(mode)) { System.out.println("FRAME\tbroken"); }
             else if ("oversized".equals(mode)) { System.out.println(repeat('x', 5000)); }
+            else if ("overflow".equals(mode)) {
+                for (int i = 0; i < 64; i++) System.out.println(frame(i));
+                System.out.flush();
+                Thread.sleep(10000);
+            }
             else {
                 if (request.startsWith("START\t")) ticks = 0;
                 else if (request.startsWith("STEP\t")) {
@@ -298,7 +328,7 @@ public final class AiMatchClientTest {
                     ticks++;
                 }
                 if ("stderr".equals(mode)) { System.err.println(repeat('w', 9000)); System.err.flush(); }
-                System.out.println(frame(ticks));
+                System.out.print(frame(ticks) + newline);
             }
             System.out.flush();
         }

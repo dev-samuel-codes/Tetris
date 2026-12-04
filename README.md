@@ -191,7 +191,8 @@ src/
 │   │   └── ScoreRepository.java  # 최고 점수 영속 저장·정렬·페이지 조회
 │   └── network/
 │       ├── ScoreServer.java      # 점수 요청·온라인 접속을 구분하는 TCP 진입점
-│       ├── OnlineMatchService.java # 방·서버 엔진·경기 시간·승패·연결 종료 관리
+│       ├── OnlineMatchService.java # 접속·방 관리, 내부 Room에서 경기 진행·승패 결정
+│       ├── OnlineMatchSnapshot.java # 두 플레이어의 보드·아이템·경기 상태를 전송 프레임으로 변환
 │       └── ConnectionTestServer.java # 기존 명령과 호환되는 진입점
 └── shared/
     ├── network/OnlineFrame.java  # 서버와 클라이언트가 공유하는 경기 스냅숏·코덱

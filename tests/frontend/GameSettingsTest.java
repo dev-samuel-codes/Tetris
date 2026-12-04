@@ -30,6 +30,10 @@ public final class GameSettingsTest {
                     ("resolution=SMALL\nmusicVolume=invalid\neffectsVolume=32\nmuted=true\n"
                             + "key.LEFT=65\nkey.RIGHT=65\n").getBytes(StandardCharsets.UTF_8));
             run(directory, "damaged-values");
+            Files.write(directory.resolve("settings.properties"),
+                    ("resolution=UNKNOWN\nmusicVolume=25\nkey.LEFT=65\nkey.PAUSE=invalid\n")
+                            .getBytes(StandardCharsets.UTF_8));
+            run(directory, "invalid-resolution-and-key");
             Files.write(directory.resolve("settings.properties"), "resolution=\\uQQQQ\n".getBytes(StandardCharsets.UTF_8));
             run(directory, "damaged-file");
             run(directory, "reset");
@@ -96,6 +100,11 @@ public final class GameSettingsTest {
             require(GameSettings.isMuted(), "유효한 음소거 값은 복원해야 합니다.");
             require(GameSettings.getLeftKey() == KeyEvent.VK_LEFT && GameSettings.getRightKey() == KeyEvent.VK_RIGHT,
                     "충돌하는 키 설정을 그대로 불러오면 안 됩니다.");
+        } else if ("invalid-resolution-and-key".equals(scenario)) {
+            require(GameSettings.getResolution() == Resolution.MEDIUM, "잘못된 해상도는 기본값으로 복원해야 합니다.");
+            require(GameSettings.getMusicVolume() == 25, "손상된 해상도나 키 때문에 정상 음량을 잃으면 안 됩니다.");
+            require(GameSettings.getLeftKey() == KeyEvent.VK_LEFT && GameSettings.getPauseKey() == KeyEvent.VK_P,
+                    "마지막 키가 손상돼도 앞에서 읽은 사용자 키까지 함께 초기화해야 합니다.");
         } else if ("damaged-file".equals(scenario)) {
             verifyDefaults();
             require(new String(Files.readAllBytes(Paths.get(System.getProperty("tetris.data.dir"), "settings.properties")),

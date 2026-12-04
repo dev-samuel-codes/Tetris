@@ -21,17 +21,20 @@ import java.awt.GridLayout;
 import java.awt.Toolkit;
 import java.io.IOException;
 import java.text.NumberFormat;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.WindowConstants;
 import java.awt.event.KeyEvent;
 import javax.swing.JScrollPane;
 
@@ -42,7 +45,7 @@ public class Main extends JFrame {
 
     public Main() {
         setTitle("Tetris");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         // 기본 메뉴 크기는 유지하고 작은 화면에서는 화면 바깥으로 벗어나지 않게 제한
         Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
         setSize(Math.min(960, screen.width - 48), Math.min(740, screen.height - 64));
@@ -56,11 +59,42 @@ public class Main extends JFrame {
     private void showMainMenu() {
         JPanel mainContainer = createHomePage();
         JPanel content = transparent(new BorderLayout(0, 18));
-
-        // 닉네임은 기기에 보관하고, 서버에서는 같은 닉네임의 최고 점수를 관리
         String playerName = ScoreManager.getNickname();
+        JButton applyNickname = createButton("적용");
+        JLabel connectionStatus = label(playerName.isEmpty()
+                ? "문자·숫자·_·-로 1~16자 입력해 주세요." : "서버 기록을 불러오는 중입니다.",
+                Style.MUTED_TEXT, Style.SMALL_FONT);
+        Map<ScoreMode, JLabel> scores = new EnumMap<>(ScoreMode.class);
+        scores.put(ScoreMode.CLASSIC, bestScoreLabel(ScoreMode.CLASSIC, playerName, Style.ACCENT));
+        scores.put(ScoreMode.ITEM, bestScoreLabel(ScoreMode.ITEM, playerName, Style.GREEN));
+
         JPanel identityPanel = Style.framedPanel(new BorderLayout(24, 0), Style.PANEL);
         identityPanel.setBorder(BorderFactory.createEmptyBorder(15, 20, 15, 20));
+        identityPanel.add(createNicknameArea(playerName, applyNickname, connectionStatus), BorderLayout.CENTER);
+        identityPanel.add(createRecordArea(scores), BorderLayout.EAST);
+        content.add(identityPanel, BorderLayout.NORTH);
+
+        ModeCard classicButton = new ModeCard("클래식", new String[] { "한 줄씩 쌓아 올리는 나만의 기록", "줄 제거 · 콤보 · 최고 점수" }, "게임 시작", "닉네임 적용 후 시작",
+                Style.CLASSIC_BUTTON, Style.ACCENT, 0);
+        // 닉네임이 저장되기 전에는 싱글 게임을 시작하지 않음
+        classicButton.setEnabled(!playerName.isEmpty());
+        classicButton.setToolTipText(playerName.isEmpty() ? "닉네임을 적용하면 게임을 시작할 수 있습니다." : "클래식 게임 시작");
+        classicButton.addActionListener(e ->
+                openGameWindow(new Tetris(GameSettings.getResolution())));
+        content.add(createModeSection(classicButton, playerName), BorderLayout.CENTER);
+        content.add(createUtilities(), BorderLayout.SOUTH);
+        mainContainer.add(content, BorderLayout.CENTER);
+        JLabel controls = label(GameSettings.controlsSummary(), Style.MUTED_TEXT, Style.SMALL_FONT);
+        controls.setHorizontalAlignment(SwingConstants.CENTER);
+        mainContainer.add(controls, BorderLayout.SOUTH);
+        showPage(mainContainer, playerName.isEmpty() ? applyNickname : classicButton);
+
+        if (!playerName.isEmpty()) {
+            loadBestScores(mainContainer, playerName, scores, connectionStatus);
+        }
+    }
+
+    private JPanel createNicknameArea(String playerName, JButton applyNickname, JLabel connectionStatus) {
         JPanel nicknameArea = transparent(new BorderLayout(0, 7));
         JTextField nicknameField = new JTextField(playerName, 16);
         Style.applyTextFieldStyle(nicknameField);
@@ -68,16 +102,11 @@ public class Main extends JFrame {
         nicknameField.getAccessibleContext().setAccessibleDescription("문자, 숫자, 밑줄, 하이픈으로 1~16자 닉네임을 입력하세요.");
         JLabel nicknameLabel = label("닉네임", Style.MUTED_TEXT, Style.SMALL_FONT);
         nicknameLabel.setLabelFor(nicknameField);
-        JButton applyNickname = createButton("적용");
         applyNickname.setPreferredSize(new Dimension(78, 40));
         JPanel nicknameRow = transparent(new BorderLayout(10, 0));
         nicknameRow.add(nicknameField, BorderLayout.CENTER);
         nicknameRow.add(applyNickname, BorderLayout.EAST);
-        JLabel connectionStatus = label(playerName.isEmpty()
-                ? "문자·숫자·_·-로 1~16자 입력해 주세요." : "서버 기록을 불러오는 중입니다.",
-                Style.MUTED_TEXT, Style.SMALL_FONT);
         // 적용 버튼과 입력창 Enter는 같은 검증·저장 동작 사용
-        // 나중에 닉네임 입력과 연결 상태를 별도 프로필 패널로 나눠도 괜찮을 것 같음
         Runnable saveNickname = () -> {
             try {
                 ScoreManager.setNickname(nicknameField.getText());
@@ -95,65 +124,85 @@ public class Main extends JFrame {
         inputArea.add(nicknameRow, BorderLayout.CENTER);
         nicknameArea.add(inputArea, BorderLayout.CENTER);
         nicknameArea.add(connectionStatus, BorderLayout.SOUTH);
-        identityPanel.add(nicknameArea, BorderLayout.CENTER);
+        return nicknameArea;
+    }
 
+    // 서버 응답을 기다리는 동안 기기에 저장된 최고 점수를 먼저 표시합니다.
+    private JLabel bestScoreLabel(ScoreMode mode, String playerName, Color color) {
+        String value = playerName.isEmpty() ? "—" : score(ScoreManager.getCachedBestScore(mode, playerName));
+        JLabel label = fittingLabel(value, color, Style.DISPLAY_FONT.deriveFont(24f));
+        label.setToolTipText(mode.getDisplayName() + " 모드 최고 점수");
+        label.getAccessibleContext().setAccessibleName(mode.getDisplayName() + " 최고 점수");
+        label.setHorizontalAlignment(SwingConstants.RIGHT);
+        return label;
+    }
+
+    private JPanel createRecordArea(Map<ScoreMode, JLabel> scores) {
         JPanel recordArea = transparent(new BorderLayout(0, 3));
         recordArea.setPreferredSize(new Dimension(222, 90));
         recordArea.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 1, 0, 0, Style.BORDER),
                 BorderFactory.createEmptyBorder(0, 24, 0, 0)));
         recordArea.add(label("최고 점수", Style.MUTED_TEXT, Style.SMALL_FONT), BorderLayout.NORTH);
-        // 로컬 캐시 점수를 먼저 표시해 서버 응답을 기다리는 동안 기록 영역을 비워 두지 않음
-        JLabel bestScore = fittingLabel(playerName.isEmpty() ? "—" : score(ScoreManager.getCachedBestScore(ScoreMode.CLASSIC, playerName)),
-                Style.ACCENT, Style.DISPLAY_FONT.deriveFont(24f));
-        bestScore.setToolTipText("클래식 모드 최고 점수");
-        bestScore.getAccessibleContext().setAccessibleName("클래식 최고 점수");
-        JLabel itemBestScore = fittingLabel(playerName.isEmpty() ? "—" : score(ScoreManager.getCachedBestScore(ScoreMode.ITEM, playerName)),
-                Style.GREEN, Style.DISPLAY_FONT.deriveFont(24f));
-        itemBestScore.setToolTipText("아이템 모드 최고 점수");
-        itemBestScore.getAccessibleContext().setAccessibleName("아이템 최고 점수");
-        JPanel records = transparent(new GridLayout(2, 1, 0, 3));
-        JLabel[] values = { bestScore, itemBestScore };
-        ScoreMode[] scoreModes = { ScoreMode.CLASSIC, ScoreMode.ITEM };
-        for (int i = 0; i < values.length; i++) {
-            JPanel recordRow = transparent(new BorderLayout(10, 0));
-            recordRow.add(label(scoreModes[i].getDisplayName(), Style.MUTED_TEXT, Style.SMALL_FONT), BorderLayout.WEST);
-            values[i].setHorizontalAlignment(SwingConstants.RIGHT);
-            recordRow.add(values[i], BorderLayout.CENTER);
-            records.add(recordRow);
-        }
+        JPanel records = transparent(new GridLayout(scores.size(), 1, 0, 3));
+        scores.forEach((mode, value) -> {
+            JPanel row = transparent(new BorderLayout(10, 0));
+            row.add(label(mode.getDisplayName(), Style.MUTED_TEXT, Style.SMALL_FONT), BorderLayout.WEST);
+            row.add(value, BorderLayout.CENTER);
+            records.add(row);
+        });
         recordArea.add(records, BorderLayout.CENTER);
-        identityPanel.add(recordArea, BorderLayout.EAST);
-        content.add(identityPanel, BorderLayout.NORTH);
+        return recordArea;
+    }
 
+    private void loadBestScores(JPanel container, String playerName, Map<ScoreMode, JLabel> scores, JLabel status) {
+        EnumSet<ScoreMode> loaded = EnumSet.noneOf(ScoreMode.class);
+        scores.forEach((mode, value) -> ScoreManager.loadBestScore(mode, playerName, result -> {
+            // 닉네임 변경·화면 이동 후 도착한 이전 응답은 반영하지 않습니다.
+            if (!isDisplayable() || getContentPane() != container) {
+                return;
+            }
+            value.setText(score(result.getValue()));
+            if (!result.isSuccess()) {
+                status.setText(result.getMessage());
+                status.setToolTipText(mode.getDisplayName() + ": " + result.getDetail());
+                status.setForeground(Style.PINK);
+                return;
+            }
+            // 두 모드 모두 성공한 경우에만 오류 안내를 해제합니다.
+            loaded.add(mode);
+            if (loaded.size() == scores.size()) {
+                status.setText("서버 기록을 불러왔습니다");
+                status.setToolTipText(null);
+                status.setForeground(Style.ACCENT);
+            }
+        }));
+    }
+
+    private JPanel createModeSection(ModeCard classicButton, String playerName) {
         // 모드 카드는 제목·설명·행동을 한 버튼에 담아 전체 영역을 클릭할 수 있게 표시
         JPanel modeSection = transparent(new BorderLayout(0, 10));
         JPanel modeHeading = transparent(new BorderLayout());
         modeHeading.add(label("게임 모드", Style.TEXT, Style.BUTTON_FONT.deriveFont(16f)), BorderLayout.WEST);
         JPanel modes = transparent(new GridLayout(1, 3, 14, 0));
-        ModeCard classicButton = new ModeCard("클래식", new String[] { "한 줄씩 쌓아 올리는 나만의 기록", "줄 제거 · 콤보 · 최고 점수" }, "게임 시작", "닉네임 적용 후 시작",
-                Style.CLASSIC_BUTTON, Style.TEXT, Style.ACCENT, 0);
-        // 닉네임이 저장되기 전에는 싱글 게임을 시작하지 않음
-        classicButton.setEnabled(!playerName.isEmpty());
-        classicButton.setToolTipText(playerName.isEmpty() ? "닉네임을 적용하면 게임을 시작할 수 있습니다." : "클래식 게임 시작");
-        classicButton.addActionListener(e ->
-                openGameWindow(new Tetris(GameSettings.getResolution())));
         ModeCard itemButton = new ModeCard("아이템", new String[] { "블록 속 아이템으로 만드는 반전", "폭탄 · 줄 제거 · 점수 보너스" }, "게임 시작", "닉네임 적용 후 시작",
-                Style.ITEM_BUTTON, Style.TEXT, Style.GREEN, 1);
+                Style.ITEM_BUTTON, Style.GREEN, 1);
         itemButton.setEnabled(!playerName.isEmpty());
         itemButton.setToolTipText(playerName.isEmpty() ? "닉네임을 적용하면 게임을 시작할 수 있습니다." : "아이템 게임 시작");
         itemButton.addActionListener(e ->
                 openGameWindow(new Tetris(GameSettings.getResolution(), "아이템")));
         ModeCard multiplayerButton = new ModeCard("멀티플레이", new String[] { "함께할 때 더 짜릿한 점수 대결", "1PC 2인 · AI · 온라인" }, "모드 보기", "준비 중",
-                Style.MULTIPLAYER_BUTTON, Style.TEXT, Style.PINK, 2);
+                Style.MULTIPLAYER_BUTTON, Style.PINK, 2);
         multiplayerButton.addActionListener(e -> showMultiplayerMenu());
         modes.add(classicButton);
         modes.add(itemButton);
         modes.add(multiplayerButton);
         modeSection.add(modeHeading, BorderLayout.NORTH);
         modeSection.add(modes, BorderLayout.CENTER);
-        content.add(modeSection, BorderLayout.CENTER);
+        return modeSection;
+    }
 
+    private JPanel createUtilities() {
         JPanel utilities = transparent(new GridLayout(1, 3, 14, 0));
         JButton rankingButton = createButton("전체 랭킹  →");
         rankingButton.getAccessibleContext().setAccessibleName("랭킹");
@@ -167,40 +216,7 @@ public class Main extends JFrame {
         guideButton.getAccessibleContext().setAccessibleName("플레이 가이드");
         guideButton.addActionListener(e -> showGuide());
         utilities.add(guideButton);
-        content.add(utilities, BorderLayout.SOUTH);
-        mainContainer.add(content, BorderLayout.CENTER);
-        JLabel controls = label(GameSettings.controlsSummary(), Style.MUTED_TEXT, Style.SMALL_FONT);
-        controls.setHorizontalAlignment(SwingConstants.CENTER);
-        mainContainer.add(controls, BorderLayout.SOUTH);
-        showPage(mainContainer, playerName.isEmpty() ? applyNickname : classicButton);
-
-        // 서버 조회는 비동기로 진행하고 응답은 현재 화면에만 표시
-        if (!playerName.isEmpty()) {
-            int[] remaining = { scoreModes.length };
-            boolean[] failed = { false };
-            for (int i = 0; i < scoreModes.length; i++) {
-                ScoreMode mode = scoreModes[i];
-                JLabel valueLabel = values[i];
-                ScoreManager.loadBestScore(mode, playerName, result -> {
-                    // 닉네임 변경·화면 이동·게임 시작 후 도착한 이전 응답은 반영하지 않음
-                    if (!isDisplayable() || getContentPane() != mainContainer)
-                        return;
-                    valueLabel.setText(score(result.getValue()));
-                    remaining[0]--;
-                    // 두 기록을 모두 불러오면 한 줄로 안내하고, 조회 실패는 성공 응답으로 덮지 않음
-                    if (!result.isSuccess()) {
-                        failed[0] = true;
-                        connectionStatus.setText(result.getMessage());
-                        connectionStatus.setToolTipText(mode.getDisplayName() + ": " + result.getDetail());
-                        connectionStatus.setForeground(Style.PINK);
-                    } else if (remaining[0] == 0 && !failed[0]) {
-                        connectionStatus.setText("서버 기록을 불러왔습니다");
-                        connectionStatus.setToolTipText(null);
-                        connectionStatus.setForeground(Style.ACCENT);
-                    }
-                });
-            }
-        }
+        return utilities;
     }
 
     private void openGameWindow(JFrame game) {
@@ -217,13 +233,13 @@ public class Main extends JFrame {
         JPanel modes = transparent(new GridLayout(1, 3, 14, 0));
         ModeCard twoPlayerButton = new ModeCard("1PC 2인 게임",
                 new String[] { "한 컴퓨터에서 나란히 플레이", "두 사람이 함께하는 로컬 대전" },
-                "2인 게임 시작", "준비 중", Style.PANEL, Style.TEXT, Style.ACCENT, 0);
+                "2인 게임 시작", "준비 중", Style.PANEL, Style.ACCENT, 0);
         ModeCard aiButton = new ModeCard("AI 대전",
                 new String[] { "나에게 맞는 상대와 실력 겨루기", "5단계 난이도 · 같은 블록 순서" },
-                "난이도 선택", "준비 중", Style.PANEL, Style.TEXT, Style.GREEN, 1);
+                "난이도 선택", "준비 중", Style.PANEL, Style.GREEN, 1);
         ModeCard networkButton = new ModeCard("네트워크 대전",
                 new String[] { "방 코드를 공유하고 친구 초대", "같은 블록 순서 · 1:1 점수 대결" },
-                "대기방 열기", "준비 중", Style.PANEL, Style.TEXT, Style.PINK, 2);
+                "대기방 열기", "준비 중", Style.PANEL, Style.PINK, 2);
         // 구현된 대전 모드는 각각의 게임 화면으로 연결
         twoPlayerButton.addActionListener(e ->
                 openGameWindow(new TwoPlayerTetris()));
@@ -305,33 +321,41 @@ public class Main extends JFrame {
             }
             status.setText("전체 " + page.getTotalPlayers() + "명 · " + mode.getDisplayName() + " 모드 최고 점수");
             updatePagingState(pageLabel, next, pageIndex, page.getTotalPlayers());
-            // 마지막 페이지의 남는 행은 빈칸으로 유지하고 기록이 전혀 없으면 안내 표시
-            for (int i = 0; i < rows.length; i++) {
-                if (i >= page.getEntries().size()) {
-                    cells[i][0].setText("—");
-                    cells[i][1].setText(i == 0 ? "아직 등록된 기록이 없습니다." : "");
-                    cells[i][2].setText("—");
-                    continue;
-                }
-                RankingEntry entry = page.getEntries().get(i);
-                // 내 기록은 이름 옆 표시와 행 색을 함께 사용해 쉽게 찾을 수 있게 표시
-                boolean own = entry.getNickname().equals(ScoreManager.getNickname());
-                cells[i][0].setText(String.format("%02d", entry.getRank()));
-                cells[i][0].setForeground(entry.getRank() <= 3 ? Style.GOLD : Style.MUTED_TEXT);
-                cells[i][1].setText(entry.getNickname() + (own ? "  ·  나" : ""));
-                cells[i][1].setToolTipText(entry.getNickname() + (own ? " · 내 기록" : ""));
-                cells[i][1].setForeground(own ? Style.ACCENT : Style.TEXT);
-                cells[i][2].setText(score(entry.getScore()));
-                cells[i][2].setForeground(own ? Style.ACCENT : Style.TEXT);
-                if (own) {
-                    rows[i].setOpaque(true);
-                    rows[i].setBackground(new Color(43, 40, 51));
-                    rows[i].setBorder(BorderFactory.createCompoundBorder(
-                            BorderFactory.createMatteBorder(0, 2, 1, 0, Style.ACCENT),
-                            BorderFactory.createEmptyBorder(10, 6, 10, 8)));
-                }
-            }
+            updateRankingRows(page, rows, cells);
         });
+    }
+
+    private void updateRankingRows(RankingPage page, JPanel[] rows, JLabel[][] cells) {
+        for (int i = 0; i < rows.length; i++) {
+            if (i < page.getEntries().size()) {
+                showRankingEntry(page.getEntries().get(i), rows[i], cells[i]);
+            } else {
+                // 마지막 페이지의 남는 행은 비우고 기록이 전혀 없으면 첫 행에 안내를 표시합니다.
+                cells[i][0].setText("—");
+                cells[i][1].setText(i == 0 ? "아직 등록된 기록이 없습니다." : "");
+                cells[i][2].setText("—");
+            }
+        }
+    }
+
+    private void showRankingEntry(RankingEntry entry, JPanel row, JLabel[] cells) {
+        // 내 기록은 이름 옆 표시와 행 색을 함께 사용해 쉽게 찾을 수 있게 표시
+        boolean own = entry.getNickname().equals(ScoreManager.getNickname());
+        cells[0].setText(String.format("%02d", entry.getRank()));
+        cells[0].setForeground(entry.getRank() <= 3 ? Style.GOLD : Style.MUTED_TEXT);
+        cells[1].setText(entry.getNickname() + (own ? "  ·  나" : ""));
+        cells[1].setToolTipText(entry.getNickname() + (own ? " · 내 기록" : ""));
+        Color text = own ? Style.ACCENT : Style.TEXT;
+        cells[1].setForeground(text);
+        cells[2].setText(score(entry.getScore()));
+        cells[2].setForeground(text);
+        if (own) {
+            row.setOpaque(true);
+            row.setBackground(new Color(43, 40, 51));
+            row.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 2, 1, 0, Style.ACCENT),
+                    BorderFactory.createEmptyBorder(10, 6, 10, 8)));
+        }
     }
 
     private JPanel createRankingTabs(ScoreMode mode) {
@@ -588,34 +612,6 @@ public class Main extends JFrame {
         getRootPane().setDefaultButton(defaultButton);
         revalidate();
         repaint();
-    }
-
-    private void showComingSoon(String mode) {
-        JPanel content = transparent(new BorderLayout(0, 10));
-        content.add(label(mode, Style.TEXT, Style.BUTTON_FONT.deriveFont(20f)), BorderLayout.NORTH);
-        content.add(label("이 기능은 준비 중입니다.", Style.MUTED_TEXT, Style.BODY_FONT), BorderLayout.CENTER);
-        JButton confirm = createButton("확인");
-        confirm.setPreferredSize(new Dimension(96, 40));
-        JOptionPane pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE,
-                JOptionPane.DEFAULT_OPTION, null, new Object[] { confirm });
-        pane.setBackground(Style.BACKGROUND);
-        pane.setBorder(BorderFactory.createEmptyBorder(20, 20, 18, 20));
-        // 준비 안내도 메뉴와 같은 표면을 사용하고 확인·창 닫기는 기존 모달 동작 유지
-        themeDialogPanels(pane);
-        javax.swing.JDialog dialog = pane.createDialog(this, "Tetris");
-        confirm.addActionListener(e -> dialog.dispose());
-        dialog.getRootPane().setDefaultButton(confirm);
-        dialog.setVisible(true);
-        dialog.dispose();
-    }
-
-    private void themeDialogPanels(java.awt.Component component) {
-        if (component instanceof JPanel)
-            component.setBackground(Style.BACKGROUND);
-        if (component instanceof java.awt.Container) {
-            for (java.awt.Component child : ((java.awt.Container) component).getComponents())
-                themeDialogPanels(child);
-        }
     }
 
     // Swing 화면을 UI 전용 스레드에서 생성

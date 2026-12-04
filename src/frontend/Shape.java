@@ -2,31 +2,27 @@
 
 package frontend;
 
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class Shape {
 
-	private Tetrominoes pieceShape;
-	private int coords[][];
-	private int[][][] coordsTable;
-	private int itemCellIndex = -1;
-
-	public Shape() {
-		coords = new int[4][2];
-		setShape(Tetrominoes.NoShape);
-	}
-
-	public void setShape(Tetrominoes shape) {
-		coordsTable = new int[][][] { { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
+	private static final int[][][] SHAPE_TEMPLATES = { { { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
 				{ { 0, -1 }, { 0, 0 }, { -1, 0 }, { -1, 1 } }, { { 0, -1 }, { 0, 0 }, { 1, 0 }, { 1, 1 } },
 				{ { 0, -1 }, { 0, 0 }, { 0, 1 }, { 0, 2 } }, { { -1, 0 }, { 0, 0 }, { 1, 0 }, { 0, 1 } },
 				{ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }, { { -1, -1 }, { 0, -1 }, { 0, 0 }, { 0, 1 } },
 				{ { 1, -1 }, { 0, -1 }, { 0, 0 }, { 0, 1 } }, { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } };
+	private final int[][] coords = new int[4][2];
+	private Tetrominoes pieceShape;
+	private int itemCellIndex = -1;
 
-		for (int i = 0; i < 4; i++) {
-			for (int j = 0; j < 2; ++j) {
-				coords[i][j] = coordsTable[shape.ordinal()][i][j];
-			}
+	public Shape() {
+		setShape(Tetrominoes.NO_SHAPE);
+	}
+
+	public void setShape(Tetrominoes shape) {
+		int[][] template = SHAPE_TEMPLATES[shape.ordinal()];
+		for (int i = 0; i < coords.length; i++) {
+			System.arraycopy(template[i], 0, coords[i], 0, coords[i].length);
 		}
 		pieceShape = shape;
 		itemCellIndex = -1;
@@ -73,10 +69,8 @@ public class Shape {
 	}
 
 	public void setRandomShape() {
-		Random r = new Random();
-		int x = Math.abs(r.nextInt()) % 7 + 1;
-		Tetrominoes[] values = Tetrominoes.values();
-		setShape(values[x]);
+		int index = ThreadLocalRandom.current().nextInt(1, Tetrominoes.BOMB_SHAPE.ordinal());
+		setShape(Tetrominoes.values()[index]);
 	}
 
 	public int minX() {
@@ -96,7 +90,7 @@ public class Shape {
 	}
 
 	public Shape rotateLeft() {
-		if (pieceShape == Tetrominoes.SquareShape)
+		if (pieceShape == Tetrominoes.SQUARE_SHAPE)
 			return this;
 
 		Shape result = new Shape();
@@ -111,7 +105,7 @@ public class Shape {
 	}
 
 	public Shape rotateRight() {
-		if (pieceShape == Tetrominoes.SquareShape)
+		if (pieceShape == Tetrominoes.SQUARE_SHAPE)
 			return this;
 
 		Shape result = new Shape();

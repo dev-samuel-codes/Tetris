@@ -151,7 +151,7 @@ public class Board extends JPanel implements ActionListener {
     }
 
     private boolean canPlay() {
-        return currentState() == BoardState.PLAYING && engine.getCurrentShape() != Tetrominoes.NoShape;
+        return currentState() == BoardState.PLAYING && engine.getCurrentShape() != Tetrominoes.NO_SHAPE;
     }
 
     public void actionPerformed(ActionEvent e) {

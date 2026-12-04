@@ -18,7 +18,7 @@ public class Tetris extends JFrame {
 	JLabel statusbar;
 	private final Board board; // 메뉴로 돌아갈 때 게임 정지에 사용
 	private final String modeName;
-	private JButton pauseButton;
+	private final JButton pauseButton;
     private JButton aiHelpButton;
 	private GameOverDialog gameOverDialog; // 게임 종료 창
 
@@ -282,10 +282,12 @@ public class Tetris extends JFrame {
 
 		@Override
 		public void addLayoutComponent(String name, Component component) {
+			// 배치할 게임판과 정보 패널은 생성자에서 이미 지정했습니다.
 		}
 
 		@Override
 		public void removeLayoutComponent(Component component) {
+			// 컴포넌트별 제약이나 크기를 따로 저장하지 않아 해제할 상태가 없습니다.
 		}
 
 		@Override

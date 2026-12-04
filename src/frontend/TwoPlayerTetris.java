@@ -15,16 +15,16 @@ public class TwoPlayerTetris extends JFrame {
 
     private Board player1Board;
     private Board player2Board;
-    private Timer gameCheckTimer;
+    private final Timer gameCheckTimer;
     private boolean gameFinished = false;
-    private JButton pauseButton;
+    private final JButton pauseButton;
     private Set<Integer> pressedKeys = new HashSet<>();
     private JDialog resultDialog;
 
     // 1PC 2인용 게임 창 생성
     public TwoPlayerTetris() {
         setTitle("Tetris - 1PC 2인");
-        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
 
         JPanel root = new JPanel(new BorderLayout(0, 12));
         root.setBackground(Style.BACKGROUND);
@@ -164,9 +164,11 @@ public class TwoPlayerTetris extends JFrame {
 
         if (!player1Alive || !player2Alive) {
             stopMatch();
-            String result = !player1Alive && !player2Alive ? "DRAW · 무승부"
-                    : !player1Alive ? "PLAYER 2 WIN" : "PLAYER 1 WIN";
-            showMatchResult(result);
+            if (player1Alive == player2Alive) {
+                showMatchResult("DRAW · 무승부");
+            } else {
+                showMatchResult(player1Alive ? "PLAYER 1 WIN" : "PLAYER 2 WIN");
+            }
         }
     }
 
@@ -371,6 +373,8 @@ public class TwoPlayerTetris extends JFrame {
             case KeyEvent.VK_ENTER:
                 player2Board.hardDrop();
                 break;
+            default:
+                return;
         }
 
         player1Board.repaint();

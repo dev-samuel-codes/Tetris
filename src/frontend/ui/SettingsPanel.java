@@ -45,7 +45,7 @@ public final class SettingsPanel extends JPanel {
         rebuild();
     }
 
-    private void rebuild() {
+    private JToggleButton rebuild() {
         sections.removeAll();
         JPanel general = new JPanel();
         general.setLayout(new BoxLayout(general, BoxLayout.Y_AXIS));
@@ -54,18 +54,23 @@ public final class SettingsPanel extends JPanel {
         JPanel sizes = new JPanel(new GridLayout(1, 3, 6, 0));
         sizes.setOpaque(false);
         ButtonGroup group = new ButtonGroup();
+        JToggleButton selectedSize = null;
         for (Resolution resolution : Resolution.values()) {
             JToggleButton option = new JToggleButton(resolution.toString());
             Style.applyButtonStyle(option, Style.ACCENT, Style.PANEL);
             option.setBorder(BorderFactory.createEmptyBorder(7, 8, 7, 8));
-            option.setSelected(GameSettings.getResolution() == resolution);
+            if (GameSettings.getResolution() == resolution) {
+                option.setSelected(true);
+                selectedSize = option;
+            }
             option.getAccessibleContext().setAccessibleDescription("다음 게임의 화면 크기");
             revealOnFocus(option);
             option.addActionListener(event -> {
                 GameSettings.setResolution(resolution);
                 report("화면 크기: " + GameSettings.getResolution() + " · 다음 게임부터 적용됩니다.");
-                rebuild();
-                restoreFocus(GameSettings.getResolution().toString());
+                JToggleButton selected = rebuild();
+                if (selected != null)
+                    SwingUtilities.invokeLater(selected::requestFocusInWindow);
             });
             group.add(option);
             sizes.add(option);
@@ -122,6 +127,7 @@ public final class SettingsPanel extends JPanel {
         if (GameSettings.getSaveError() != null) report("");
         sections.revalidate();
         sections.repaint();
+        return selectedSize;
     }
 
     private JPanel volume(String name, IntSupplier getter, IntConsumer setter) {
@@ -272,22 +278,6 @@ public final class SettingsPanel extends JPanel {
         });
     }
 
-    private void restoreFocus(String name) {
-        javax.swing.SwingUtilities.invokeLater(() -> focusNamed(sections, name));
-    }
-
-    private boolean focusNamed(java.awt.Container container, String name) {
-        for (java.awt.Component component : container.getComponents()) {
-            if (component instanceof javax.swing.AbstractButton
-                    && name.equals(((javax.swing.AbstractButton) component).getText())) {
-                component.requestFocusInWindow();
-                return true;
-            }
-            if (component instanceof java.awt.Container && focusNamed((java.awt.Container) component, name)) return true;
-        }
-        return false;
-    }
-
     private static JLabel text(String value, boolean emphasis) {
         JLabel label = new JLabel(value);
         label.setFont(emphasis ? Style.BUTTON_FONT : Style.SMALL_FONT);
@@ -309,7 +299,8 @@ public final class SettingsPanel extends JPanel {
         }
         @Override public void doLayout() {
             if (getComponentCount() < 2) return;
-            java.awt.Component left = getComponent(0), right = getComponent(1);
+            java.awt.Component left = getComponent(0);
+            java.awt.Component right = getComponent(1);
             if (twoColumns()) {
                 int width = (int) ((getWidth() - GAP) * .43);
                 left.setBounds(0, 0, width, left.getPreferredSize().height);

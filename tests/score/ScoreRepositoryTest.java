@@ -14,6 +14,7 @@ public final class ScoreRepositoryTest {
 
     public static void main(String[] args) throws Exception {
         verifyModePersistence();
+        verifyRankingTiesAndLastRow();
         verifyFailedSaveIsolation();
         verifyCapacityIsolation();
         verifyCorruptFileAndLock();
@@ -53,6 +54,29 @@ public final class ScoreRepositoryTest {
             require(restarted.best(ScoreMode.ITEM, "alice") == 900, "재시작 후 아이템 최고기록");
             require(restarted.ranking(ScoreMode.ITEM, 0, 10).totalPlayers == 1, "재시작 후 아이템 랭킹");
         }
+    }
+
+    private static void verifyRankingTiesAndLastRow() throws Exception {
+        Path directory = Files.createTempDirectory("tetris-score-ranking-");
+        Path file = directory.resolve("scores.tsv");
+        Files.write(file, "Ym9i\t500\nYWxpY2U\t500".getBytes(StandardCharsets.UTF_8));
+        String nickname = new String(Character.toChars(0x10400)) + "_1";
+        try (ScoreRepository scores = new ScoreRepository(directory)) {
+            require(scores.best("alice") == 500, "마지막 줄에 개행이 없어도 기록 읽기");
+            scores.submit(nickname, 600);
+            ScoreRepository.RankingPage page = scores.ranking(0, 3);
+            require(page.rows.get(0).score == 600, "점수 내림차순 정렬");
+            require("YWxpY2U".equals(page.rows.get(1).nicknameToken)
+                    && "Ym9i".equals(page.rows.get(2).nicknameToken), "동점은 닉네임 오름차순 정렬");
+        }
+        try (ScoreRepository scores = new ScoreRepository(directory)) {
+            require(scores.best(nickname) == 600, "보조 평면 문자가 있는 닉네임 저장과 복원");
+        }
+        byte[] invalid = "YWxpY2U\t１２３\n".getBytes(StandardCharsets.UTF_8);
+        Files.write(file, invalid);
+        expectIo(() -> { try (ScoreRepository ignored = new ScoreRepository(directory)) { } },
+                "저장 파일의 점수는 ASCII 숫자만 허용");
+        require(Arrays.equals(invalid, Files.readAllBytes(file)), "잘못된 점수 원본 보존");
     }
 
     private static void verifyFailedSaveIsolation() throws Exception {

@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 // 화면이 멈추지 않도록 실행과 응답 대기는 별도 스레드에서 처리
 public final class AiMatchClient implements Closeable {
     private static final int MAX_LINE = 4096;
+    private static final String ELAPSED_TIME = "경과 시간";
     private static final int STDERR_LIMIT = 4096;
     private static final Set<String> COMMANDS = new HashSet<String>(Arrays.asList(
             "WAIT", "LEFT", "RIGHT", "ROTATE_LEFT", "ROTATE_RIGHT", "SOFT_DROP", "HARD_DROP"));
@@ -54,8 +55,8 @@ public final class AiMatchClient implements Closeable {
         this.startupTimeoutMillis = startupTimeoutMillis;
         this.stepTimeoutMillis = stepTimeoutMillis;
         this.writer = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
-        stderrThread = startStderrReader();
-        startStdoutReader();
+        stderrThread = startReader("tetris-ai-stderr", this::readStderr);
+        startReader("tetris-ai-stdout", this::readStdout);
         try {
             String ready = readReply(startupTimeoutMillis, "AI 서비스 시작");
             if (!"READY\t2".equals(ready)) {
@@ -151,72 +152,78 @@ public final class AiMatchClient implements Closeable {
         return reply.line;
     }
 
-    private void startStdoutReader() {
-        Thread thread = new Thread(new Runnable() {
-            @Override public void run() {
-                try (Reader reader = new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)) {
-                    StringBuilder line = new StringBuilder();
-                    int next;
-                    while (!closed.get() && (next = reader.read()) != -1) {
-                        if (next == '\n') {
-                            if (line.length() > 0 && line.charAt(line.length() - 1) == '\r') line.setLength(line.length() - 1);
-                            if (!replies.offer(new Reply(line.toString(), null))) {
-                                terminal(new IOException("AI 서비스가 요청 없이 너무 많은 응답을 보냈습니다."));
-                                process.destroy();
-                                return;
-                            }
-                            line.setLength(0);
-                        } else {
-                            if (line.length() >= MAX_LINE) {
-                                terminal(new IOException("AI 서비스 응답이 허용된 길이를 초과했습니다."));
-                                process.destroy();
-                                return;
-                            }
-                            line.append((char) next);
-                        }
-                    }
-                    if (!closed.get()) {
-                        // 필요한 패키지가 없어 종료된 경우 오류 내용도 함께 확인
-                        try { stderrThread.join(100); }
-                        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
-                    }
-                    terminal(new IOException("AI 서비스 프로세스가 응답을 보내기 전에 종료되었습니다."));
-                } catch (IOException failure) {
-                    terminal(new IOException("AI 서비스 출력 연결이 끊어졌습니다.", failure));
-                }
-            }
-        }, "tetris-ai-stdout");
-        thread.setDaemon(true);
-        thread.start();
-    }
-
-    private Thread startStderrReader() {
-        Thread thread = new Thread(new Runnable() {
-            @Override public void run() {
-                try (Reader reader = new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8)) {
-                    char[] buffer = new char[512];
-                    int count;
-                    while ((count = reader.read(buffer)) != -1) {
-                        synchronized (stderr) {
-                            stderr.append(buffer, 0, count);
-                            if (stderr.length() > STDERR_LIMIT) stderr.delete(0, stderr.length() - STDERR_LIMIT);
-                        }
-                    }
-                } catch (IOException ignored) {
-                    // 프로세스가 종료되면 출력 연결도 함께 닫힘
-                }
-            }
-        }, "tetris-ai-stderr");
+    private static Thread startReader(String name, Runnable read) {
+        Thread thread = new Thread(read, name);
         thread.setDaemon(true);
         thread.start();
         return thread;
     }
 
+    private void readStdout() {
+        try (Reader reader = new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8)) {
+            StringBuilder line = new StringBuilder();
+            int next;
+            while (!closed.get() && (next = reader.read()) != -1) {
+                if (next == '\n') {
+                    if (!enqueueLine(line)) {
+                        stopWithError("AI 서비스가 요청 없이 너무 많은 응답을 보냈습니다.");
+                        return;
+                    }
+                    line.setLength(0);
+                } else if (line.length() >= MAX_LINE) {
+                    stopWithError("AI 서비스 응답이 허용된 길이를 초과했습니다.");
+                    return;
+                } else {
+                    line.append((char) next);
+                }
+            }
+            if (!closed.get()) awaitStderr();
+            terminal(new IOException("AI 서비스 프로세스가 응답을 보내기 전에 종료되었습니다."));
+        } catch (IOException failure) {
+            terminal(new IOException("AI 서비스 출력 연결이 끊어졌습니다.", failure));
+        }
+    }
+
+    private boolean enqueueLine(StringBuilder line) {
+        int last = line.length() - 1;
+        if (last >= 0 && line.charAt(last) == '\r') line.setLength(last);
+        return replies.offer(new Reply(line.toString(), null));
+    }
+
+    private void stopWithError(String message) {
+        terminal(new IOException(message));
+        process.destroy();
+    }
+
+    // 프로세스가 먼저 종료되면 패키지 로딩 오류 등 마지막 진단 메시지를 기다립니다.
+    private void awaitStderr() {
+        try {
+            stderrThread.join(100);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void readStderr() {
+        try (Reader reader = new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8)) {
+            char[] buffer = new char[512];
+            int count;
+            while ((count = reader.read(buffer)) != -1) {
+                synchronized (stderr) {
+                    stderr.append(buffer, 0, count);
+                    if (stderr.length() > STDERR_LIMIT) stderr.delete(0, stderr.length() - STDERR_LIMIT);
+                }
+            }
+        } catch (IOException ignored) {
+            // 프로세스가 종료되면 출력 연결도 함께 닫힙니다.
+        }
+    }
+
     private void terminal(IOException error) {
         Reply reply = new Reply(null, error);
-        if (!replies.offer(reply)) {
+        // 대기열이 가득 찼어도 종료 신호가 유실되지 않도록 공간을 확보합니다.
+        while (!replies.offer(reply)) {
             replies.clear();
-            replies.offer(reply);
         }
     }
 
@@ -246,7 +253,11 @@ public final class AiMatchClient implements Closeable {
     }
 
     private static void closeQuietly(Closeable stream) {
-        try { stream.close(); } catch (IOException ignored) { }
+        try {
+            stream.close();
+        } catch (IOException ignored) {
+            // 종료된 프로세스의 스트림 하나가 이미 닫혀 있어도 나머지 정리를 계속합니다.
+        }
     }
 
     static MatchFrame parseFrame(String line) throws IOException {
@@ -259,30 +270,37 @@ public final class AiMatchClient implements Closeable {
         long elapsed = elapsedTicks(fields[1]);
         boolean ended = flag(fields[2]);
         String winner = fields[3];
+        validateWinner(ended, winner);
+        int humanRow = fields.length == 16 ? clearedRow(fields[14]) : -1;
+        MatchFrame.BoardState human = board(fields, 4, humanRow);
+        int aiRow = fields.length == 16 ? clearedRow(fields[15]) : -1;
+        MatchFrame.BoardState ai = board(fields, 9, aiRow);
+        validateOutcome(ended, winner, human, ai);
+        return new MatchFrame(elapsed, ended, winner, human, ai);
+    }
+
+    private static void validateWinner(boolean ended, String winner) throws IOException {
         if (!("NONE".equals(winner) || "HUMAN".equals(winner) || "AI".equals(winner) || "DRAW".equals(winner))) {
             throw invalid("승자");
         }
         if (ended == "NONE".equals(winner)) throw invalid("종료 및 승자 상태");
-        MatchFrame.BoardState human = board(
-                fields, 4,
-                fields.length == 16 ? clearedRow(fields[14]) : -1
-        );
+    }
 
-        MatchFrame.BoardState ai = board(
-                fields, 9,
-                fields.length == 16 ? clearedRow(fields[15]) : -1
-        );
+    private static void validateOutcome(boolean ended, String winner, MatchFrame.BoardState human,
+                                        MatchFrame.BoardState ai) throws IOException {
         // 한쪽이 끝나도 살아 있는 쪽이 점수를 넘기면 승패가 확정됨
         boolean settled = (human.isEnded() && ai.isEnded())
                 || (human.isEnded() && ai.getScore() > human.getScore())
                 || (ai.isEnded() && human.getScore() > ai.getScore());
         if (ended != settled) throw invalid("진행 상태");
-        if (ended) {
-            int comparison = Integer.compare(human.getScore(), ai.getScore());
-            String expectedWinner = comparison > 0 ? "HUMAN" : comparison < 0 ? "AI" : "DRAW";
-            if (!expectedWinner.equals(winner)) throw invalid("점수 및 승자 상태");
+        if (ended && !winnerByScore(human.getScore(), ai.getScore()).equals(winner)) {
+            throw invalid("점수 및 승자 상태");
         }
-        return new MatchFrame(elapsed, ended, winner, human, ai);
+    }
+
+    private static String winnerByScore(int human, int ai) {
+        if (human == ai) return "DRAW";
+        return human > ai ? "HUMAN" : "AI";
     }
 
     static AiAssistPlan parseAssist(String line) throws IOException {
@@ -350,12 +368,12 @@ public final class AiMatchClient implements Closeable {
     }
 
     private static long elapsedTicks(String token) throws IOException {
-        if (token.isEmpty() || token.length() > 19) throw invalid("경과 시간");
+        if (token.isEmpty() || token.length() > 19) throw invalid(ELAPSED_TIME);
         for (int i = 0; i < token.length(); i++)
-            if (token.charAt(i) < '0' || token.charAt(i) > '9') throw invalid("경과 시간");
+            if (token.charAt(i) < '0' || token.charAt(i) > '9') throw invalid(ELAPSED_TIME);
         try {
             return Long.parseLong(token);
-        } catch (NumberFormatException failure) { throw invalid("경과 시간"); }
+        } catch (NumberFormatException failure) { throw invalid(ELAPSED_TIME); }
     }
 
     private static IOException invalid(String field) {
@@ -406,7 +424,9 @@ public final class AiMatchClient implements Closeable {
             Path location = Paths.get(AiMatchClient.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             found = findAncestor(location);
             if (found != null) return found;
-        } catch (Exception ignored) { }
+        } catch (java.net.URISyntaxException | RuntimeException failure) {
+            throw new IOException("AI 서비스의 실행 위치를 확인할 수 없습니다. -Dtetris.projectRoot로 저장소 경로를 지정해 주세요.", failure);
+        }
         throw new IOException("AI 서비스가 있는 프로젝트 폴더를 찾을 수 없습니다. -Dtetris.projectRoot로 저장소 경로를 지정해 주세요.");
     }
 

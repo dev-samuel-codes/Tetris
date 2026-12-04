@@ -21,24 +21,28 @@ import javax.swing.plaf.basic.BasicButtonUI;
 // 아이콘·제목·설명·행동을 같은 위치에 표시하는 실제 메뉴 버튼
 // 나중에 모드별 안내가 늘어나면 설명 데이터와 그리기를 나눠도 괜찮을 것 같음
 public final class ModeCard extends JButton {
+    private static final int[][][] BLOCK_CELLS = {
+        {{0, 0}, {1, 0}, {2, 0}, {1, 1}},
+        {{1, 0}, {2, 0}, {0, 1}, {1, 1}},
+        {{0, 0}, {1, 0}, {1, 1}, {2, 1}}
+    };
+
     private final String title;
     private final String[] description;
     private final String action;
     private final String disabledAction;
     private final Color surface;
-    private final Color ink;
     private final Color block;
     private final int shape;
 
     public ModeCard(String title, String[] description, String action, String disabledAction,
-                    Color surface, Color ink, Color block, int shape) {
+                    Color surface, Color block, int shape) {
         super(title);
         this.title = title;
         this.description = description.clone();
         this.action = action;
         this.disabledAction = disabledAction;
         this.surface = surface;
-        this.ink = ink;
         this.block = block;
         this.shape = shape;
         setUI(new BasicButtonUI());
@@ -48,7 +52,7 @@ public final class ModeCard extends JButton {
         setBorder(BorderFactory.createEmptyBorder());
         setRolloverEnabled(true);
         setFont(Style.BUTTON_FONT);
-        setForeground(ink);
+        setForeground(Style.TEXT);
         setBackground(surface);
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         setPreferredSize(new Dimension(260, 260));
@@ -89,7 +93,7 @@ public final class ModeCard extends JButton {
             boolean active = isEnabled();
             boolean hover = active && getModel().isRollover();
             boolean pressed = active && getModel().isArmed() && getModel().isPressed();
-            Color text = active ? ink : mix(ink, surface, .30f);
+            Color text = active ? Style.TEXT : mix(Style.TEXT, surface, .30f);
             // 배경
             paintFrame(g, active, hover, pressed);
 
@@ -97,7 +101,7 @@ public final class ModeCard extends JButton {
             // 기본 크기에서는 기존 세로 배치와 여백을 그대로 사용
             boolean compact = getHeight() <= 250;
             int inset = compact ? 18 : 24;
-            int unit = compact ? (getHeight() <= 145 ? 14 : 18) : 28;
+            int unit = blockSize(compact);
             int blockY = (compact ? 14 : 26) + (pressed ? 1 : 0);
             // 블록 그리기
             drawBlocks(g, inset, blockY, unit, active ? block : mix(block, surface, .24f));
@@ -122,12 +126,20 @@ public final class ModeCard extends JButton {
             g.dispose();
         }
     }
+
+    private int blockSize(boolean compact) {
+        if (!compact) {
+            return 28;
+        }
+        return getHeight() <= 145 ? 14 : 18;
+    }
+
     private Color backgroundColor(boolean hover, boolean pressed) {
         if (pressed) {
-            return mix(surface, ink, .06f);
+            return mix(surface, Style.TEXT, .06f);
         }
         if (hover) {
-            return mix(surface, ink, .025f);
+            return mix(surface, Style.TEXT, .025f);
         }
         return surface;
     }
@@ -182,7 +194,7 @@ public final class ModeCard extends JButton {
     // 설명 문구 그리기
     private void paintDescription(Graphics2D g, boolean active, int inset, int lineY, boolean compact) {
         g.setFont(Style.BODY_FONT.deriveFont(13f));
-        g.setColor(active ? mix(ink, surface, .25f) : mix(ink, surface, .38f));
+        g.setColor(mix(Style.TEXT, surface, active ? .25f : .38f));
         int y = lineY;
         for (String line : description) {
             drawFitted(g, line, inset, y, getWidth() - inset * 2);
@@ -226,12 +238,13 @@ public final class ModeCard extends JButton {
 
     // 실제 4칸 블록을 표시하고 한쪽 면만 살짝 어둡게 그려 깊이 표현
     private void drawBlocks(Graphics2D g, int x, int y, int unit, Color color) {
-        int[][] cells = shape == 0 ? new int[][] {{0, 0}, {1, 0}, {2, 0}, {1, 1}}
-                : shape == 1 ? new int[][] {{1, 0}, {2, 0}, {0, 1}, {1, 1}}
-                : new int[][] {{0, 0}, {1, 0}, {1, 1}, {2, 1}};
-        for (int[] cell : cells) {
-            int bx = x + cell[0] * unit, by = y + cell[1] * unit, size = unit - 3;
-            g.setColor(mix(color, Color.BLACK, .18f));
+        int size = unit - 3;
+        Color shadow = mix(color, Color.BLACK, .18f);
+        int blockIndex = shape == 0 || shape == 1 ? shape : 2;
+        for (int[] cell : BLOCK_CELLS[blockIndex]) {
+            int bx = x + cell[0] * unit;
+            int by = y + cell[1] * unit;
+            g.setColor(shadow);
             g.fillRect(bx, by, size, size);
             g.setColor(color);
             g.fillRect(bx, by, size - 3, size - 2);
