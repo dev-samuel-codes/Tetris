@@ -37,6 +37,8 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -55,6 +57,7 @@ import frontend.GameSettings;
 
 // 같은 블록 순서로 점수를 겨루는 AI 대전 화면
 public final class AiMatchWindow extends JFrame {
+    private static final Logger LOGGER = Logger.getLogger(AiMatchWindow.class.getName());
     private static final int TICK_MILLIS = 50;
     private static final String ESCAPE_KEY = "ESCAPE";
     private static final String PRIMARY_BUTTON_PROPERTY = "primary";
@@ -361,8 +364,7 @@ public final class AiMatchWindow extends JFrame {
             if (!isCurrent(failed))
                 return;
             lastFailure = error;
-            System.err.println("AI 대전 오류: " + error.getMessage());
-            error.printStackTrace(System.err);
+            LOGGER.log(Level.SEVERE, "AI 대전 오류", error);
             statusLabel.setText(latestFrame == null ? "준비 실패" : "경기 중단");
             resultLabel.setText(latestFrame == null ? "AI 대전을 시작하지 못했습니다" : "경기를 계속 진행할 수 없습니다");
             resultLabel.setForeground(Style.PINK);
