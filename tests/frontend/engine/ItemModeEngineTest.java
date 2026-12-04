@@ -57,6 +57,7 @@ public class ItemModeEngineTest {
         testRotationLockItem();
         testFullLineRemovalCleansBoard();
         testItemCellRemovedOnLineClear();
+        testItemEffectBeforeRowShift();
 
         System.out.println("ItemModeEngineTest passed");
     }
@@ -87,15 +88,47 @@ public class ItemModeEngineTest {
         }
     }
 
+    private static void testItemEffectBeforeRowShift() throws ReflectiveOperationException {
+        GameEngine engine = new GameEngine(42L);
+        Field boardField = GameEngine.class.getDeclaredField("board");
+        boardField.setAccessible(true);
+        Tetrominoes[] board = (Tetrominoes[]) boardField.get(engine);
+        Field itemField = GameEngine.class.getDeclaredField("boardItemTypes");
+        itemField.setAccessible(true);
+        GameEngine.ItemType[] items = (GameEngine.ItemType[]) itemField.get(engine);
+
+        // 위쪽 줄의 색 제거로 아래쪽 줄에 빈칸이 생기면 한 줄만 점수에 반영되어야 합니다.
+        int width = GameEngine.BOARD_WIDTH;
+        for (int x = 0; x < width; x++) {
+            board[x] = Tetrominoes.SquareShape;
+            board[width + x] = Tetrominoes.LineShape;
+        }
+        board[0] = Tetrominoes.LineShape;
+        items[width] = GameEngine.ItemType.COLOR_CLEAR;
+        board[2 * width + 1] = Tetrominoes.TShape;
+        items[2 * width + 1] = GameEngine.ItemType.SCORE_BOOST;
+
+        Method clear = GameEngine.class.getDeclaredMethod("removeFullLines");
+        clear.setAccessible(true);
+        clear.invoke(engine);
+
+        if (engine.getScore() != 10 || engine.getNumLinesRemoved() != 1 || engine.getLastClearedRow() != 1
+                || engine.shapeAt(0, 0) != Tetrominoes.NoShape || engine.shapeAt(1, 0) != Tetrominoes.SquareShape) {
+            throw new AssertionError("위쪽 줄의 아이템 효과를 적용한 뒤 아래쪽 줄을 검사해야 합니다.");
+        }
+        if (engine.shapeAt(1, 1) != Tetrominoes.TShape || engine.getItemTypeAt(1, 1) != GameEngine.ItemType.SCORE_BOOST
+                || engine.isItemCell(1, 2)) {
+            throw new AssertionError("블록과 아이템 정보가 함께 한 줄 내려와야 합니다.");
+        }
+    }
+
     private static void testRotationLockItem() throws ReflectiveOperationException {
         GameEngine engine = new GameEngine();
         engine.setItemMode(true);
 
         engine.start();
 
-        Method applyItem = GameEngine.class.getDeclaredMethod("applyItem", GameEngine.ItemType.class);
-        applyItem.setAccessible(true);
-        applyItem.invoke(engine, GameEngine.ItemType.ROTATION_LOCK);
+        engine.triggerRotationLockItem();
 
         if (engine.getRotationLockRemaining() != 2) {
             throw new AssertionError("회전 금지 아이템은 다음 2개 블록을 잠가야 합니다.");

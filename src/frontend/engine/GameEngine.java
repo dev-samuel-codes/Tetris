@@ -1,22 +1,16 @@
 package frontend.engine;
 
-import java.util.Random;
-
 import frontend.Shape;
 import frontend.Tetrominoes;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Queue;
+import java.util.Random;
 import shared.ai.AiAssistPlan;
 import shared.ai.AiAssistState;
-import java.util.ArrayDeque;
-import java.util.Queue;
-import java.util.List;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.io.OutputStreamWriter;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 
 // 화면과 독립적으로 게임 상태와 블록 이동, 충돌, 줄 제거를 관리
 public class GameEngine {
@@ -65,13 +59,10 @@ public class GameEngine {
     private boolean pendingBombItem = false;
 	private int numLinesRemoved = 0;
 	private int score = 0;
-	private int classicHighScore = 0;
-	private int itemModeHighScore = 0;
 	private int combo = 0;
     private int maxCombo = 0;
 	private int curX = 0;
 	private int curY = 0;
-	private int accumulatedItemLines = 0;
     private final ItemEffectState itemEffects = new ItemEffectState();
     private Tetrominoes removedItemShape = Tetrominoes.NoShape;
 	private Shape curPiece = new Shape();
@@ -121,11 +112,14 @@ public class GameEngine {
         nextPiece.setShape(t);
     }
 
+    /**
+     * 줄 제거 후 호출되는 기존 아이템 모드의 확장 지점입니다.
+     * 기본 엔진은 아이템 칸을 제거할 때만 효과를 적용합니다.
+     *
+     * @param linesCleared 이번에 제거한 줄 수. 기본 엔진에서는 발동 조건으로 사용하지 않습니다.
+     * @return 줄 수로 아이템을 발동했는지 여부
+     */
     public boolean activateRandomItemForClearedLines(int linesCleared) {
-        if (!itemMode || linesCleared <= 0)
-            return false;
-
-        accumulatedItemLines = 0;
         return false;
     }
 
@@ -151,7 +145,6 @@ public class GameEngine {
         combo = 0;
         maxCombo = 0;
         itemEffects.reset();
-        accumulatedItemLines = 0;
         piecesSinceLastItem = 0;
         nextItemSpawnInterval = randomBetween(ITEM_SPAWN_MIN, ITEM_SPAWN_MAX);
         currentItemType = null;
@@ -204,12 +197,11 @@ public class GameEngine {
             { 0, 0 }, { -1, 0 }, { 1, 0 }, { -2, 0 }, { 2, 0 }
     };
 
-    private boolean tryRotate(Shape rotated) {
-        for (int[] offset : WALL_KICK_OFFSETS) {
-            if (tryMove(rotated, curX + offset[0], curY + offset[1]))
-                return true;
+    private void tryRotate(Shape rotated) {
+        PieceCandidate candidate = new PieceCandidate();
+        if (candidate.rotate(rotated)) {
+            candidate.commit();
         }
-        return false;
     }
 
     public void dropDown() {
@@ -252,65 +244,79 @@ public class GameEngine {
                 rotation, curX, curY);
     }
 
-    // 모든 입력을 복사본에서 확인한 뒤 한 블록만 기존 착지 규칙으로 고정합니다.
+    // 마지막 하드 드롭과 목표 좌표까지 검증한 뒤에만 실제 게임 상태에 반영합니다.
     public boolean applyAiAssistPlan(AiAssistState expected, AiAssistPlan plan) {
-        AiAssistState current = getAiAssistState();
-        if (expected == null || plan == null || current == null || !expected.equals(current))
+        if (expected == null || plan == null || !expected.equals(getAiAssistState())) {
             return false;
+        }
         String path = plan.getPath();
-        if (path == null || path.length() == 0 || path.length() > 256
-                || path.charAt(path.length() - 1) != 'H')
+        if (path == null || path.length() > 256 || !path.endsWith("H")) {
             return false;
+        }
 
-        Shape candidate = new Shape();
-        candidate.setShape(curPiece.getShape());
-        for (int i = 0; i < current.getRotation(); i++)
-            candidate = candidate.rotateRight();
-        int x = curX;
-        int y = curY;
-        for (int i = 0; i < path.length(); i++) {
-            char action = path.charAt(i);
-            if (action == 'L' || action == 'R' || action == 'D') {
-                int nextX = x + (action == 'L' ? -1 : action == 'R' ? 1 : 0);
-                int nextY = y - (action == 'D' ? 1 : 0);
-                if (!canPlace(candidate, nextX, nextY))
-                    return false;
-                x = nextX;
-                y = nextY;
-            } else if (action == 'A' || action == 'C') {
-                if (itemEffects.isRotationLocked())
-                    return false;
-                Shape rotated = action == 'A' ? candidate.rotateLeft() : candidate.rotateRight();
-                boolean fits = false;
-                for (int[] offset : WALL_KICK_OFFSETS) {
-                    if (canPlace(rotated, x + offset[0], y + offset[1])) {
-                        x += offset[0];
-                        y += offset[1];
-                        candidate = rotated;
-                        fits = true;
-                        break;
-                    }
-                }
-                if (!fits)
-                    return false;
-            } else if (action == 'H') {
-                if (i != path.length() - 1)
-                    return false;
-                while (canPlace(candidate, x, y - 1))
-                    y--;
-            } else {
+        PieceCandidate candidate = new PieceCandidate();
+        for (int i = 0; i < path.length() - 1; i++) {
+            if (!candidate.step(path.charAt(i))) {
                 return false;
             }
         }
-        if (plan.getX() != x || plan.getY() != y
-                || plan.getRotation() != aiAssistRotation(candidate))
+        candidate.y = landingY(candidate.piece, candidate.x, candidate.y);
+        if (plan.getX() != candidate.x || plan.getY() != candidate.y
+                || plan.getRotation() != aiAssistRotation(candidate.piece)) {
             return false;
-
-        curPiece = candidate;
-        curX = x;
-        curY = y;
+        }
+        candidate.commit();
         pieceDropped();
         return true;
+    }
+
+    // Shape의 회전 연산은 원본 좌표를 바꾸지 않으므로 검증 중에는 결과만 보관합니다.
+    private final class PieceCandidate {
+        private Shape piece = curPiece;
+        private int x = curX;
+        private int y = curY;
+
+        private boolean step(char action) {
+            switch (action) {
+                case 'L':
+                    return move(piece, x - 1, y);
+                case 'R':
+                    return move(piece, x + 1, y);
+                case 'D':
+                    return move(piece, x, y - 1);
+                case 'A':
+                    return !itemEffects.isRotationLocked() && rotate(piece.rotateLeft());
+                case 'C':
+                    return !itemEffects.isRotationLocked() && rotate(piece.rotateRight());
+                default:
+                    return false;
+            }
+        }
+
+        private boolean rotate(Shape rotated) {
+            for (int[] offset : WALL_KICK_OFFSETS) {
+                if (move(rotated, x + offset[0], y + offset[1])) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean move(Shape shape, int nextX, int nextY) {
+            if (!canPlace(shape, nextX, nextY)) {
+                return false;
+            }
+            piece = shape;
+            x = nextX;
+            y = nextY;
+            return true;
+        }
+
+        private void commit() {
+            curPiece = piece;
+            curX = x;
+            curY = y;
+        }
     }
 
     private int aiAssistRotation(Shape piece) {
@@ -394,14 +400,8 @@ public class GameEngine {
     }
 
     private boolean tryMove(Shape newPiece, int newX, int newY) {
-        for (int i = 0; i < 4; ++i) {
-            int x = newX + newPiece.x(i);
-            int y = newY - newPiece.y(i);
-            if (x < 0 || x >= BOARD_WIDTH || y < 0 || y >= BOARD_HEIGHT)
-                return false;
-
-            if (shapeAt(x, y) != Tetrominoes.NoShape)
-                return false;
+        if (!canPlace(newPiece, newX, newY)) {
+            return false;
         }
 
         curPiece = newPiece;
@@ -410,61 +410,66 @@ public class GameEngine {
         return true;
     }
 
-	private void removeFullLines() {
-		int numFullLines = 0;
-
-        // 줄이 가등 찼는 지 검사
-		for (int i = BOARD_HEIGHT - 1; i >= 0; --i) {
-			boolean lineIsFull = true;
-			for (int j = 0; j < BOARD_WIDTH; ++j) {
-				if (shapeAt(j, i) == Tetrominoes.NoShape) {
-					lineIsFull = false;
-					break;
-				}
-			}
-
-            // 가득 찬 줄을 위쪽 줄로 덮어씀
-			if (lineIsFull) {
-				++numFullLines;
-                if (lineIsFull)
-                    lastClearedRow = i;
-                    for (int j = 0; j < BOARD_WIDTH; ++j) {
-                    ItemType removedItem = boardItemTypeAt(j, i); // 제거 줄 블록 기억
-                    boardItemTypes[toIndex(j, i)] = null;
-                    if (removedItem != null) {
-                        removedItemShape = shapeAt(j, i);
-                        handleRemovedItemCell(removedItem);
-                    }
-                }
-				for (int k = i; k < BOARD_HEIGHT - 1; ++k) {
-					for (int j = 0; j < BOARD_WIDTH; ++j) {
-                        setBoardCell(j, k, shapeAt(j, k + 1), boardItemTypeAt(j, k + 1));
-                    }
-				}
-				for (int j = 0; j < BOARD_WIDTH; ++j) {
-                    setBoardCell(j, BOARD_HEIGHT - 1, Tetrominoes.NoShape, null);
-				}
-                i++;
-			}
-		}
-
-		// 콤보 보너스 점수, 연속 보너스 점수 추가
-		if (numFullLines > 0) {
-			numLinesRemoved += numFullLines;
-			combo++;
-            maxCombo = Math.max(maxCombo, combo);
-			score += LINE_SCORES[numFullLines];
-			if ((combo > 1)) {
-				score += COMBO_BONUS;
-			}
-			isFallingFinished = true;
-			curPiece.setShape(Tetrominoes.NoShape);
-            if (itemMode) {
-                activateRandomItemForClearedLines(numFullLines);
+    private void removeFullLines() {
+        int cleared = 0;
+        for (int row = BOARD_HEIGHT - 1; row >= 0; row--) {
+            while (isFullRow(row)) {
+                lastClearedRow = row;
+                activateRowItems(row);
+                shiftRowsDown(row);
+                cleared++;
             }
-        } else {
-            combo = 0;
         }
+
+        if (cleared == 0) {
+            combo = 0;
+            return;
+        }
+        numLinesRemoved += cleared;
+        combo++;
+        maxCombo = Math.max(maxCombo, combo);
+        score += LINE_SCORES[cleared];
+        if (combo > 1) {
+            score += COMBO_BONUS;
+        }
+        isFallingFinished = true;
+        curPiece.setShape(Tetrominoes.NoShape);
+        if (itemMode) {
+            activateRandomItemForClearedLines(cleared);
+        }
+    }
+
+    private boolean isFullRow(int row) {
+        for (int x = 0; x < BOARD_WIDTH; x++) {
+            if (shapeAt(x, row) == Tetrominoes.NoShape) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void activateRowItems(int row) {
+        for (int x = 0; x < BOARD_WIDTH; x++) {
+            int index = toIndex(x, row);
+            ItemType removed = boardItemTypes[index];
+            if (removed != null) {
+                // 연쇄 효과가 같은 칸을 다시 발동하지 않도록 먼저 제거합니다.
+                boardItemTypes[index] = null;
+                removedItemShape = board[index];
+                handleRemovedItemCell(removed);
+            }
+        }
+    }
+
+    private void shiftRowsDown(int row) {
+        int destination = toIndex(0, row);
+        int source = destination + BOARD_WIDTH;
+        int length = board.length - source;
+        System.arraycopy(board, source, board, destination, length);
+        System.arraycopy(boardItemTypes, source, boardItemTypes, destination, length);
+        int top = toIndex(0, BOARD_HEIGHT - 1);
+        Arrays.fill(board, top, board.length, Tetrominoes.NoShape);
+        Arrays.fill(boardItemTypes, top, boardItemTypes.length, null);
     }
 
     private void triggerItemEffect(ItemType itemType) {
@@ -545,8 +550,6 @@ public class GameEngine {
 
     public void setItemMode(boolean itemMode) {
         this.itemMode = itemMode;
-        if (!itemMode)
-            accumulatedItemLines = 0;
     }
 
     // 대전에서는 방해 아이템을 상대에게 적용하도록 설정
@@ -605,14 +608,7 @@ public class GameEngine {
     }
 
     public void applyBattleColumnClear() {
-        int column = itemEffectRandom.nextInt(BOARD_WIDTH);
-        for (int y = 0; y < BOARD_HEIGHT; y++) {
-            clearBoardCell(column, y);
-        }
-    }
-
-    private void applyItem(ItemType itemType) {
-        triggerItemEffect(itemType);
+        clearRandomColumn();
     }
 
     // 같은 색 제거 아이템 : 보드에서 target과 같은 색 지움
@@ -647,14 +643,6 @@ public class GameEngine {
 
         triggerItemEffect(itemType);
         lastItemType = itemType;
-    }
-
-    private void setBoardCell(int x, int y, Tetrominoes shape, ItemType itemType) {
-        if (x < 0 || x >= BOARD_WIDTH || y < 0 || y >= BOARD_HEIGHT)
-            return;
-        int index = toIndex(x, y);
-        board[index] = shape == null ? Tetrominoes.NoShape : shape;
-        boardItemTypes[index] = itemType;
     }
 
     private ItemType boardItemTypeAt(int x, int y) {
@@ -720,11 +708,15 @@ public class GameEngine {
     public int getGhostY() {
         if (!canControlPiece())
             return curY;
-        int ghostY = curY;
-        while (canPlace(curPiece, curX, ghostY - 1)) {
-            ghostY--;
+        return landingY(curPiece, curX, curY);
+    }
+
+    private int landingY(Shape piece, int x, int y) {
+        int landing = y;
+        while (canPlace(piece, x, landing - 1)) {
+            landing--;
         }
-        return ghostY;
+        return landing;
     }
 
     // 블록을 해당 위치에 놓을 수 있는지 확인(고스트피스)

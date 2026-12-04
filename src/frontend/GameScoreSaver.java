@@ -14,10 +14,14 @@ final class GameScoreSaver {
     // 점수 저장을 요청, 결과가 오면 (상태 문구, 상세 설명)을 callback으로 넘겨줌
     static void save(boolean itemMode, String nickname, int score, BiConsumer<String, String> callback) {
         ScoreMode mode = itemMode ? ScoreMode.ITEM : ScoreMode.CLASSIC;
-        ScoreManager.saveScore(mode, nickname, score, result -> {
-            String status = result.isSuccess() ? "서버 저장 완료"
-                    : result.isPending() ? "재전송 대기" : "저장 실패";
-            callback.accept(status, result.getMessage() + " · " + result.getDetail());
-        });
+        ScoreManager.saveScore(mode, nickname, score, result ->
+                callback.accept(statusText(result), result.getMessage() + " · " + result.getDetail()));
+    }
+
+    private static String statusText(ScoreManager.Result<Integer> result) {
+        if (result.isSuccess()) {
+            return "서버 저장 완료";
+        }
+        return result.isPending() ? "재전송 대기" : "저장 실패";
     }
 }

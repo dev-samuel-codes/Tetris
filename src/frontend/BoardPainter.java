@@ -5,6 +5,7 @@ import java.awt.Color;
 import java.awt.FontMetrics;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.RenderingHints;
 
 import frontend.engine.GameEngine;
@@ -59,9 +60,7 @@ final class BoardPainter {
         float t = effects.comboProgress(); // 콤보 이미지 지속시간
         float alpha = t < 0.6f ? 1f : 1f - (t - 0.6f) / 0.4f;      // 서서히 사라지게
 
-        // 콤보별 색상 주황,금,보라
         int comboShown = effects.comboShown();
-        Color color = comboShown >= 4 ? Style.PINK : comboShown == 3 ? Style.GOLD : Style.ACCENT;
 
         Graphics2D effect = (Graphics2D) g.create();
         try {
@@ -73,11 +72,18 @@ final class BoardPainter {
 
             effect.setColor(Style.BOARD_BACKGROUND);
             drawCentered(effect, text, centerX + 2, baselineY + 2);
-            effect.setColor(color);
+            effect.setColor(comboColor(comboShown));
             drawCentered(effect, text, centerX, baselineY);
         } finally {
             effect.dispose();
         }
+    }
+
+    private static Color comboColor(int combo) {
+        if (combo >= 4) {
+            return Style.PINK;
+        }
+        return combo == 3 ? Style.GOLD : Style.ACCENT;
     }
 
     // 안개 아이템 : 보드 위쪽 가림, 경계는 1칸마다 흐리게 품
@@ -89,18 +95,17 @@ final class BoardPainter {
         int width = layout.width();
         int fogHeight = FOG_ROWS * size;
         Color fog = new Color(0x5A, 0x60, 0x6E);
-        int fogAlpha = 225;
+        Color denseFog = new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), 225);
+        Color clearFog = new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), 0);
 
-        // 위쪽 : 거의 안보임
-        g.setColor(new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), fogAlpha));
+        g.setColor(denseFog);
         g.fillRect(left, top, width, fogHeight - size);
 
-        // 마지막 : 그라데이션
-        g.setPaint(new GradientPaint(left, top + fogHeight - size,
-                new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), fogAlpha),
-                left, top + fogHeight,
-                new Color(fog.getRed(), fog.getGreen(), fog.getBlue(), 0)));
-        g.fillRect(left, top + fogHeight - size, width, size);
+        // 마지막 한 칸에서 투명해지도록 그라데이션을 적용합니다.
+        int fadeTop = top + fogHeight - size;
+        g.setPaint(new GradientPaint(new Point(left, fadeTop), denseFog,
+                new Point(left, top + fogHeight), clearFog));
+        g.fillRect(left, fadeTop, width, size);
 
         // 먹구름 글자를 가운데 표시
         String text = "먹구름";
@@ -234,11 +239,12 @@ final class BoardPainter {
         g.drawRect(left + size / 2, top + size, size * 9, size * 3);
         g.setFont(Style.MONO_FONT.deriveFont(size * 0.62f));
         g.setColor(Style.ACCENT);
-        drawCentered(g, "LEVEL " + currentLevel, centerX, top + (int) (2.15 * size));
+        int titleY = top + (int) (2.15 * size);
+        drawCentered(g, "LEVEL " + currentLevel, centerX, titleY);
         g.setFont(Style.BODY_FONT.deriveFont(size * 0.43f));
         g.setColor(Style.TEXT);
         String description = "블록이 더 빠르게 떨어집니다";
-        drawCentered(g, description, centerX, top + (int) (3.15 * size));
+        drawCentered(g, description, centerX, titleY + size);
     }
 
     private void drawCentered(Graphics2D g, String text, int centerX, int baselineY) {
