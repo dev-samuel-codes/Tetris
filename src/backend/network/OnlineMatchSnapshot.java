@@ -1,6 +1,7 @@
 package backend.network;
 
 import backend.network.OnlineMatchService.Connection;
+import backend.network.OnlineMatchService.Phase;
 import backend.network.OnlineMatchService.Room;
 import frontend.Tetrominoes;
 import frontend.engine.GameEngine;
@@ -14,11 +15,13 @@ final class OnlineMatchSnapshot {
 
     static OnlineFrame capture(Connection connection, long now) {
         Room room = connection.room;
-        long elapsed = room.startAt == 0 || "COUNTDOWN".equals(room.phase)
-                || "WAITING".equals(room.phase) ? 0
-                : Math.max(0, ("FINISHED".equals(room.phase) ? room.finishedAt : now) - room.startAt);
-        long countdown = "COUNTDOWN".equals(room.phase) ? Math.max(0, room.startAt - now) : 0;
-        return new OnlineFrame(room.code, connection.seat, room.phase, room.winner, room.reason,
+        long elapsed = 0;
+        if (room.startAt != 0 && room.phase != Phase.COUNTDOWN && room.phase != Phase.WAITING) {
+            long end = room.phase == Phase.FINISHED ? room.finishedAt : now;
+            elapsed = Math.max(0, end - room.startAt);
+        }
+        long countdown = room.phase == Phase.COUNTDOWN ? Math.max(0, room.startAt - now) : 0;
+        return new OnlineFrame(room.code, connection.seat, room.phase.name(), room.winner, room.reason,
                 TimeUnit.NANOSECONDS.toMillis(elapsed), TimeUnit.NANOSECONDS.toMillis(countdown),
                 player(room.players[0]), player(room.players[1]));
     }
