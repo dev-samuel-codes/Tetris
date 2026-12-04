@@ -30,6 +30,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.text.NumberFormat;
 import java.util.HashSet;
 import java.util.Set;
@@ -68,7 +69,8 @@ public final class AiMatchWindow extends JFrame {
     private static final AtomicLong THREAD_IDS = new AtomicLong();
     private final Resolution resolution;
     private final Set<String> pressedKeys = new HashSet<String>();
-    private transient volatile Session session;
+    // 현재 세션의 선택과 교체는 EDT에서만 수행합니다. 작업 스레드는 전달받은 세션을 사용합니다.
+    private transient Session session;
     private long generation;
     private boolean disposed;
     private AiDifficulty difficulty;
@@ -162,8 +164,8 @@ public final class AiMatchWindow extends JFrame {
         bindEscape(root, this::returnToMenu, pressedKeys);
         installContent(root);
         getRootPane().setDefaultButton(defaultChoice);
-        final JButton focusChoice = defaultChoice;
-        SwingUtilities.invokeLater(() -> focusChoice.requestFocusInWindow());
+        if (defaultChoice != null)
+            SwingUtilities.invokeLater(defaultChoice::requestFocusInWindow);
     }
 
     private void startMatch(AiDifficulty selected) {
@@ -187,7 +189,6 @@ public final class AiMatchWindow extends JFrame {
                 SwingUtilities.invokeLater(() -> displayFirstFrame(next, client, first));
             } catch (IOException | RuntimeException error) {
                 fail(next, error);
-
             }
         });
     }
@@ -365,8 +366,7 @@ public final class AiMatchWindow extends JFrame {
     private void fail(final Session failed, final Throwable error) {
         failed.playing = false;
         failed.pendingCommand.set(null);
-        if (failed.pacer != null)
-            failed.pacer.close();
+        // 프레임 처리 실패 시 FramePacer가 먼저 예약을 종료하고, 시작 실패 시에는 아직 생성되지 않습니다.
         failed.closeClient();
         failed.executor.shutdown();
         SwingUtilities.invokeLater(() -> {
@@ -516,6 +516,16 @@ public final class AiMatchWindow extends JFrame {
 
     @Override
     public void dispose() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            try {
+                SwingUtilities.invokeAndWait(this::dispose);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } catch (InvocationTargetException failure) {
+                throw new IllegalStateException("AI 대전 창을 닫지 못했습니다.", failure.getCause());
+            }
+            return;
+        }
         if (!disposed) {
             disposed = true;
             stopSession();
@@ -637,7 +647,8 @@ public final class AiMatchWindow extends JFrame {
         volatile boolean cancelled;
         volatile boolean paused;
         volatile boolean playing;
-        volatile FramePacer pacer;
+        // 첫 프레임 표시, 일시정지와 세션 종료를 처리하는 EDT에서만 참조합니다.
+        FramePacer pacer;
 
         Session(long generation) {
             this.generation = generation;
