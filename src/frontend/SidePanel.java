@@ -9,6 +9,7 @@ import java.awt.RenderingHints;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.StringJoiner;
 
 import javax.swing.JPanel;
 
@@ -166,8 +167,10 @@ public class SidePanel extends JPanel {
 
         Shape preview = new Shape();
         preview.setShape(nextShape);
-        int minX = preview.x(0), maxX = preview.x(0);
-        int minY = preview.y(0), maxY = preview.y(0);
+        int minX = preview.x(0);
+        int maxX = minX;
+        int minY = preview.y(0);
+        int maxY = minY;
         for (int i = 1; i < 4; i++) {
             minX = Math.min(minX, preview.x(i));
             maxX = Math.max(maxX, preview.x(i));
@@ -205,10 +208,11 @@ public class SidePanel extends JPanel {
         int contentX = boxX + padding;
         int contentWidth = Math.max(1, boxWidth - padding * 2);
         if (lastItemType == null) {
+            g.setColor(Style.MUTED_TEXT);
             drawCenteredText(g, "블록/줄 제거 시 발동", Style.BODY_FONT, size * .4,
-                    contentX, contentWidth, boxY + (int) (size * .55), Style.MUTED_TEXT);
-            // 두 줄로 나눠 작은 창에서도 다섯 아이템을 구분
+                    contentX, contentWidth, boxY + (int) (size * .55));
 
+            // 작은 창에서도 아이템을 구분할 수 있도록 두 줄로 배치합니다.
             for (int i = 0; i < ITEM_GUIDE.length; i++) {
                 boolean firstRow = i < ITEM_GUIDE_FIRST_ROW;
                 int columns = firstRow ? ITEM_GUIDE_FIRST_ROW : ITEM_GUIDE.length - ITEM_GUIDE_FIRST_ROW;
@@ -219,8 +223,9 @@ public class SidePanel extends JPanel {
                 int iconY = boxY + (int) (size * (firstRow ? .8 : 2.1));
                 drawItemIcon(g, ITEM_GUIDE[i], slotX + (slotWidth - iconSize) / 2,
                         iconY, iconSize);
+                g.setColor(Style.MUTED_TEXT);
                 drawCenteredText(g, ITEM_GUIDE_LABELS[i], Style.BODY_FONT, size * .32,
-                        slotX, slotWidth - 1, iconY + iconSize + (int) (size * .4), Style.MUTED_TEXT);
+                        slotX, slotWidth - 1, iconY + iconSize + (int) (size * .4));
             }
             return;
         }
@@ -228,9 +233,10 @@ public class SidePanel extends JPanel {
         int iconSize = Math.max(1, Math.min(contentWidth, (int) (size * 1.35)));
         drawItemIcon(g, lastItemType, contentX,
                 boxY + (int) (size * .4), iconSize);
+        g.setColor(Style.TEXT);
         drawCenteredText(g, lastItemType.getLabel(), Style.BUTTON_FONT, size * .52,
                 contentX + iconSize + padding, contentWidth - iconSize - padding,
-                boxY + (int) (size * 1.15), Style.TEXT);
+                boxY + (int) (size * 1.15));
         g.setColor(Style.MUTED_TEXT);
         drawWrappedText(g, lastItemType.getDescription(), contentX,
                 boxY + (int) (size * 2.0), contentWidth, (int) (size * 1.35), size * .4);
@@ -248,10 +254,9 @@ public class SidePanel extends JPanel {
     }
 
     private String controlDescription() {
-        StringBuilder text = new StringBuilder();
+        StringJoiner text = new StringJoiner(". ");
         for (String[] row : currentControls()) {
-            if (text.length() > 0) text.append(". ");
-            text.append(row[0]).append(": ").append(row[1]);
+            text.add(row[0] + ": " + row[1]);
         }
         return text.toString();
     }
@@ -285,14 +290,13 @@ public class SidePanel extends JPanel {
             g.setColor(Style.ACCENT);
             g.drawRect(x, y, size - 1, size - 1);
             drawCenteredText(g, "?", Style.MONO_FONT, size * .65,
-                    x, size, y + (int) (size * .75), Style.ACCENT);
+                    x, size, y + (int) (size * .75));
         }
     }
 
     private void drawCenteredText(Graphics2D g, String text, Font font, double fontSize,
-            int x, int width, int baseline, Color color) {
+            int x, int width, int baseline) {
         fitFont(g, font, text, fontSize, width);
-        g.setColor(color);
         g.drawString(text, x + (width - g.getFontMetrics().stringWidth(text)) / 2, baseline);
     }
 
