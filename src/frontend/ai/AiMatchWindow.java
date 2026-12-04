@@ -184,26 +184,7 @@ public final class AiMatchWindow extends JFrame {
                     return;
                 }
                 final MatchFrame first = client.start(selected, System.nanoTime() & Long.MAX_VALUE);
-                SwingUtilities.invokeLater(() -> {
-                    if (!isCurrent(next))
-                        return;
-                    applyFrame(first);
-                    next.playing = !first.isEnded();
-                    // 게임판을 준비한 뒤 경기 시작
-                    next.paused = !isFocused();
-                    updateStatus();
-                    if (next.playing) {
-                        next.pacer = new FramePacer(next.executor, TICK_MILLIS,
-                                () -> requestFrame(next), error -> {
-                                    if (!next.cancelled)
-                                        fail(next, error);
-                                });
-                        next.pacer.setPaused(next.paused);
-                    } else {
-                        closeSessionClient(next);
-                        next.executor.shutdown();
-                    }
-                });
+                SwingUtilities.invokeLater(() -> displayFirstFrame(next, first));
             } catch (IOException | RuntimeException error) {
                 fail(next, error);
             } finally {
@@ -211,6 +192,27 @@ public final class AiMatchWindow extends JFrame {
                     client.close();
             }
         });
+    }
+
+    private void displayFirstFrame(Session next, MatchFrame first) {
+        if (!isCurrent(next))
+            return;
+        applyFrame(first);
+        next.playing = !first.isEnded();
+        // 게임판을 준비한 뒤 경기 시작
+        next.paused = !isFocused();
+        updateStatus();
+        if (next.playing) {
+            next.pacer = new FramePacer(next.executor, TICK_MILLIS,
+                    () -> requestFrame(next), error -> {
+                        if (!next.cancelled)
+                            fail(next, error);
+                    });
+            next.pacer.setPaused(next.paused);
+        } else {
+            closeSessionClient(next);
+            next.executor.shutdown();
+        }
     }
 
     private void buildMatchPage() {
