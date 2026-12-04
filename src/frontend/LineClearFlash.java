@@ -2,8 +2,6 @@ package frontend;
 
 import java.awt.Color;
 import java.awt.Graphics;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 
 import javax.swing.JComponent;
 import javax.swing.Timer;
@@ -15,12 +13,9 @@ public class LineClearFlash {
     private int flashRow = -1;
 
     public LineClearFlash(final JComponent component) {
-        timer = new Timer(120, new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                flashRow = -1;
-                component.repaint();
-            }
+        timer = new Timer(120, event -> {
+            flashRow = -1;
+            component.repaint();
         });
 
         timer.setRepeats(false);
