@@ -47,7 +47,7 @@ public class Board extends JPanel implements ActionListener {
     private String pauseReason = "잠시 쉬어 가세요";
     private final Set<Integer> pressedKeys = new HashSet<>();
     private final Map<Integer, Runnable> keyActions = new HashMap<>();
-    private final ClassicAiAssist aiAssist;
+    private final transient ClassicAiAssist aiAssist;
     private boolean wasAiAssistBusy;
 
     private GameOverListener gameOverListener;
