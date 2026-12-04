@@ -351,7 +351,11 @@ public final class AiMatchWindow extends JFrame {
         if (current == null || latestFrame == null)
             return;
         boolean ended = latestFrame.isEnded();
-        statusLabel.setText(ended ? "경기 종료" : current.paused ? "일시정지" : "경기 중");
+        if (ended) {
+            statusLabel.setText("경기 종료");
+        } else {
+            statusLabel.setText(current.paused ? "일시정지" : "경기 중");
+        }
         pauseButton.setEnabled(!ended && current.playing);
         pauseButton.setText(current.paused ? "계속하기" : "일시정지");
         humanView.setPaused(!ended && current.paused);
