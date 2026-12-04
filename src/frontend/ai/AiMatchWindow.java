@@ -68,7 +68,7 @@ public final class AiMatchWindow extends JFrame {
     private long generation;
     private boolean disposed;
     private AiDifficulty difficulty;
-    private MatchFrame latestFrame;
+    private transient MatchFrame latestFrame;
     private JLabel clockLabel;
     private JLabel statusLabel;
     private JLabel resultLabel;
