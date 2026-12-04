@@ -318,7 +318,7 @@ public final class AiMatchWindow extends JFrame {
             String winner = frame.getWinner();
             resultLabel.setText("HUMAN".equals(winner) ? "승리!" : "AI".equals(winner) ? "AI 승리" : "무승부");
             resultLabel.setForeground("HUMAN".equals(winner) ? Style.GREEN : "AI".equals(winner) ? Style.PINK : Style.ACCENT);
-            detailLabel.setText("최종 점수　나 " + score(frame.getHuman().getScore()) + " : AI " + score(frame.getAi().getScore()));
+            detailLabel.setText("최종 점수 나 " + score(frame.getHuman().getScore()) + " : AI " + score(frame.getAi().getScore()));
         } else {
             resultLabel.setText("같은 블록 · 시간 제한 없음 · 점수 대결");
             resultLabel.setForeground(Style.TEXT);
@@ -600,11 +600,11 @@ public final class AiMatchWindow extends JFrame {
 
     static String controlsText() {
         return "<html><center>" + escapeHtml(GameSettings.keyName(GameSettings.getLeftKey())) + " / "
-                + escapeHtml(GameSettings.keyName(GameSettings.getRightKey())) + " 이동　"
+                + escapeHtml(GameSettings.keyName(GameSettings.getRightKey())) + " 이동\u3000"
                 + escapeHtml(GameSettings.keyName(GameSettings.getRotateLeftKey())) + " / "
                 + escapeHtml(GameSettings.keyName(GameSettings.getRotateRightKey())) + " 회전<br>"
-                + escapeHtml(GameSettings.keyName(GameSettings.getSoftDropKey())) + " 하강　"
-                + escapeHtml(GameSettings.keyName(GameSettings.getHardDropKey())) + " 즉시 낙하　"
+                + escapeHtml(GameSettings.keyName(GameSettings.getSoftDropKey())) + " 하강\u3000"
+                + escapeHtml(GameSettings.keyName(GameSettings.getHardDropKey())) + " 즉시 낙하\u3000"
                 + escapeHtml(GameSettings.keyName(GameSettings.getPauseKey())) + " 일시정지</center></html>";
     }
 
