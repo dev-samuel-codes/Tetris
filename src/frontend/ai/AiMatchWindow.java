@@ -175,26 +175,20 @@ public final class AiMatchWindow extends JFrame {
         final Session next = new Session(++generation);
         session = next;
         next.executor.execute(() -> {
-            AiMatchClient client = null;
             try {
-                client = new AiMatchClient();
-                next.client = client;
-                if (next.cancelled) {
-                    client.close();
+                AiMatchClient client = next.openClient();
+                if (client == null)
                     return;
-                }
                 final MatchFrame first = client.start(selected, System.nanoTime() & Long.MAX_VALUE);
-                SwingUtilities.invokeLater(() -> displayFirstFrame(next, first));
+                SwingUtilities.invokeLater(() -> displayFirstFrame(next, client, first));
             } catch (IOException | RuntimeException error) {
                 fail(next, error);
-            } finally {
-                if (next.cancelled && client != null)
-                    client.close();
+
             }
         });
     }
 
-    private void displayFirstFrame(Session next, MatchFrame first) {
+    private void displayFirstFrame(Session next, AiMatchClient client, MatchFrame first) {
         if (!isCurrent(next))
             return;
         applyFrame(first);
@@ -204,13 +198,13 @@ public final class AiMatchWindow extends JFrame {
         updateStatus();
         if (next.playing) {
             next.pacer = new FramePacer(next.executor, TICK_MILLIS,
-                    () -> requestFrame(next), error -> {
+                    () -> requestFrame(next, client), error -> {
                         if (!next.cancelled)
                             fail(next, error);
                     });
             next.pacer.setPaused(next.paused);
         } else {
-            closeSessionClient(next);
+            next.closeClient();
             next.executor.shutdown();
         }
     }
@@ -290,14 +284,14 @@ public final class AiMatchWindow extends JFrame {
         }, pressedKeys);
     }
 
-    private Runnable requestFrame(Session current) throws IOException {
+    private Runnable requestFrame(Session current, AiMatchClient client) throws IOException {
         String command = current.commands.poll();
-        final MatchFrame frame = current.client.step(command == null ? "WAIT" : command);
+        final MatchFrame frame = client.step(command == null ? "WAIT" : command);
         if (HARD_DROP_COMMAND.equals(command) || frame.getHuman().isEnded())
             current.commands.clear();
         if (frame.isEnded()) {
             current.playing = false;
-            closeSessionClient(current);
+            current.closeClient();
             current.executor.shutdown();
         }
         return () -> {
@@ -361,7 +355,7 @@ public final class AiMatchWindow extends JFrame {
         failed.commands.clear();
         if (failed.pacer != null)
             failed.pacer.close();
-        closeSessionClient(failed);
+        failed.closeClient();
         failed.executor.shutdown();
         SwingUtilities.invokeLater(() -> {
             if (!isCurrent(failed))
@@ -497,17 +491,7 @@ public final class AiMatchWindow extends JFrame {
         if (previous.pacer != null)
             previous.pacer.close();
         previous.executor.shutdownNow();
-        closeSessionClient(previous);
-    }
-
-    private static void closeSessionClient(final Session current) {
-        final AiMatchClient client = current.client;
-        if (client == null)
-            return;
-        // 연결을 닫는 동안 화면이 멈추지 않도록 따로 처리
-        Thread cleanup = new Thread(() -> client.close(), "tetris-ai-close-" + THREAD_IDS.incrementAndGet());
-        cleanup.setDaemon(true);
-        cleanup.start();
+        previous.closeClient();
     }
 
     private void returnToMenu() {
@@ -639,7 +623,7 @@ public final class AiMatchWindow extends JFrame {
         final long generation;
         final ArrayBlockingQueue<String> commands = new ArrayBlockingQueue<String>(1);
         final ScheduledExecutorService executor;
-        volatile AiMatchClient client;
+        private AiMatchClient client;
         volatile boolean cancelled;
         volatile boolean paused;
         volatile boolean playing;
@@ -655,6 +639,32 @@ public final class AiMatchWindow extends JFrame {
                     return thread;
                 }
             });
+        }
+
+        AiMatchClient openClient() throws IOException {
+            AiMatchClient opened = new AiMatchClient();
+            synchronized (this) {
+                client = opened;
+            }
+            if (cancelled) {
+                closeClient();
+                return null;
+            }
+            return opened;
+        }
+
+        void closeClient() {
+            final AiMatchClient closing;
+            synchronized (this) {
+                closing = client;
+                client = null;
+            }
+            if (closing == null)
+                return;
+            // 연결을 닫는 동안 화면이 멈추지 않도록 따로 처리
+            Thread cleanup = new Thread(closing::close, "tetris-ai-close-" + THREAD_IDS.incrementAndGet());
+            cleanup.setDaemon(true);
+            cleanup.start();
         }
     }
 
