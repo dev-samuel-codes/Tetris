@@ -10,6 +10,7 @@ import javax.swing.Icon;
 // 메뉴와 게임 헤더에서 같은 비트맵을 사용하고 셀 크기만 조절
 // 나중에 다른 로고가 필요하면 문자 비트맵과 색상 정보를 나눠도 괜찮을 것 같음
 public final class PixelLogo implements Icon {
+    @SuppressWarnings("java:S1192")
     private static final String[][] LETTERS = {
         { "11111", "00100", "00100", "00100", "00100", "00100", "00100" },
         { "11111", "10000", "10000", "11110", "10000", "10000", "11111" },
