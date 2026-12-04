@@ -317,8 +317,7 @@ public class Board extends JPanel implements ActionListener {
 
             // 싱글 게임은 등록된 종료 리스너에 결과 전달
             if (gameOverListener != null && !battleMode) {
-                gameOverListener.onGameOver(new GameResult(engine.getScore(), engine.getNumLinesRemoved(),
-                        engine.getMaxCombo(), elapsedSeconds));
+                gameOverListener.onGameOver(new GameResult(engine, elapsedSeconds));
             }
         }
         wasStarted = engine.isStarted();

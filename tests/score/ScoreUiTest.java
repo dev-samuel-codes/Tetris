@@ -1,6 +1,7 @@
 package score;
 
 import frontend.Board;
+import frontend.GameResult;
 import frontend.Main;
 import frontend.ScoreManager;
 import frontend.SidePanel;
@@ -147,6 +148,8 @@ public final class ScoreUiTest {
             try {
                 Board board = new Board(new JLabel(), new SidePanel(), item);
                 board.setBattleMode(battle);
+                List<GameResult> results = new ArrayList<>();
+                board.setGameOverListener(results::add);
                 board.start();
                 Field points = GameEngine.class.getDeclaredField("score");
                 points.setAccessible(true);
@@ -156,6 +159,11 @@ public final class ScoreUiTest {
                 started.setBoolean(board.getEngine(), false);
                 board.actionPerformed(null);
                 board.stop();
+                require(results.size() == (battle ? 0 : 1), "싱글 게임에서만 종료 결과를 한 번 전달");
+                if (!battle) {
+                    board.getEngine().start();
+                    require(results.get(0).getScore() == score, "재시작 후에도 종료 시점의 점수 유지");
+                }
             } catch (ReflectiveOperationException e) {
                 throw new AssertionError(e);
             }
