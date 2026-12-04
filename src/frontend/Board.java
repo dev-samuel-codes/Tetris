@@ -25,8 +25,8 @@ import frontend.style.Style;
 // 게임 진행 조율: 입력과 타이머를 엔진에 전달하고, 표시,그리기,이펙트는 각 담당 클래스에 맡김
 public class Board extends JPanel implements ActionListener {
 
-    final static int BOARD_WIDTH = GameEngine.BOARD_WIDTH;
-    final static int BOARD_HEIGHT = GameEngine.BOARD_HEIGHT;
+    static final int BOARD_WIDTH = GameEngine.BOARD_WIDTH;
+    static final int BOARD_HEIGHT = GameEngine.BOARD_HEIGHT;
 
     private final transient GameEngine engine = new GameEngine();
     private final Timer timer;
@@ -34,8 +34,6 @@ public class Board extends JPanel implements ActionListener {
     private boolean isStopped = false;
     private boolean wasStarted = false;
     private int elapsedSeconds = 0;
-    private final JLabel statusbar;      // 테스트가 이름으로 접근해서 남겨 둠
-    private final SidePanel sidePanel;   // 테스트가 이름으로 접근해서 남겨 둠
     private final transient BoardHud hud;
     private final transient BoardEffects effects;
     private final transient BoardPainter painter;
@@ -64,8 +62,6 @@ public class Board extends JPanel implements ActionListener {
     public Board(JLabel statusbar, SidePanel sidePanel, boolean itemMode) {
         setFocusable(true);
         setBackground(Style.BACKGROUND);
-        this.sidePanel = sidePanel;
-        this.statusbar = statusbar;
         this.engine.setItemMode(itemMode);
         this.playerNickname = ScoreManager.getNickname();
         aiAssist = new ClassicAiAssist(engine, this::updateView);
