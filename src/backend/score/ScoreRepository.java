@@ -42,25 +42,30 @@ public final class ScoreRepository implements AutoCloseable {
         Files.createDirectories(this.directory);
         FileChannel channel = FileChannel.open(this.directory.resolve("scores.lock"),
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-        FileLock lock = null;
+        FileLock lock;
         try {
-            try {
-                lock = channel.tryLock();
-            } catch (OverlappingFileLockException e) {
-                throw new IOException("같은 저장 폴더를 쓰는 서버가 이미 실행 중입니다.", e);
-            }
-            if (lock == null)
-                throw new IOException("같은 저장 폴더를 쓰는 서버가 이미 실행 중입니다.");
+            lock = acquireDirectoryLock(channel);
             for (ScoreMode mode : ScoreMode.values())
                 scoresByMode.put(mode, load(mode));
         } catch (IOException | RuntimeException e) {
-            if (lock != null)
-                lock.release();
+            // 채널을 닫으면 이미 획득한 파일 잠금도 함께 해제됩니다.
             channel.close();
             throw e;
         }
         this.lockChannel = channel;
         this.directoryLock = lock;
+    }
+
+    private static FileLock acquireDirectoryLock(FileChannel channel) throws IOException {
+        String message = "같은 저장 폴더를 쓰는 서버가 이미 실행 중입니다.";
+        try {
+            FileLock lock = channel.tryLock();
+            if (lock == null)
+                throw new IOException(message);
+            return lock;
+        } catch (OverlappingFileLockException e) {
+            throw new IOException(message, e);
+        }
     }
 
     // Base64 표현도 한 가지로 제한해야 같은 닉네임이 서로 다른 키로 들어가지 않음
@@ -88,12 +93,8 @@ public final class ScoreRepository implements AutoCloseable {
                 || nickname.codePointCount(0, nickname.length()) < 1
                 || nickname.codePointCount(0, nickname.length()) > 16)
             throw new IllegalArgumentException("닉네임은 NFC 형식의 1~16글자여야 합니다.");
-        for (int index = 0; index < nickname.length();) {
-            int point = nickname.codePointAt(index);
-            if (!Character.isLetterOrDigit(point) && point != '_' && point != '-')
-                throw new IllegalArgumentException("닉네임은 문자, 숫자, 밑줄, 하이픈만 사용할 수 있습니다.");
-            index += Character.charCount(point);
-        }
+        if (!nickname.codePoints().allMatch(point -> Character.isLetterOrDigit(point) || point == '_' || point == '-'))
+            throw new IllegalArgumentException("닉네임은 문자, 숫자, 밑줄, 하이픈만 사용할 수 있습니다.");
     }
 
     private static String encodeNickname(String nickname) {
@@ -146,12 +147,8 @@ public final class ScoreRepository implements AutoCloseable {
         if (offset < 0 || limit < 1 || limit > 100)
             throw new IllegalArgumentException("랭킹 조회 범위가 잘못되었습니다.");
         List<Map.Entry<String, Integer>> sorted = new ArrayList<Map.Entry<String, Integer>>(scores.entrySet());
-        Collections.sort(sorted, new Comparator<Map.Entry<String, Integer>>() {
-            public int compare(Map.Entry<String, Integer> first, Map.Entry<String, Integer> second) {
-                int scoreOrder = Integer.compare(second.getValue(), first.getValue());
-                return scoreOrder != 0 ? scoreOrder : first.getKey().compareTo(second.getKey());
-            }
-        });
+        sorted.sort(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder())
+                .thenComparing(Map.Entry.comparingByKey()));
         List<RankingRow> rows = new ArrayList<RankingRow>();
         int end = offset >= sorted.size() ? sorted.size()
                 : offset + Math.min(limit, sorted.size() - offset);
@@ -186,7 +183,7 @@ public final class ScoreRepository implements AutoCloseable {
             String line;
             while ((line = readStoredRow(reader)) != null) {
                 String[] parts = line.split("\t", -1);
-                if (parts.length != 2 || !parts[1].matches("[0-9]{1,10}"))
+                if (parts.length != 2 || !parts[1].matches("\\d{1,10}"))
                     throw new IOException("점수 파일의 행 형식이 잘못되었습니다.");
                 try {
                     String nickname = decodeNicknameToken(parts[0]);
@@ -204,23 +201,24 @@ public final class ScoreRepository implements AutoCloseable {
 
     // 파일도 길이를 제한해서 손상된 한 줄 때문에 메모리를 많이 쓰지 않도록 함
     private static String readStoredRow(BufferedReader reader) throws IOException {
+        int value = reader.read();
+        if (value == -1)
+            return null;
         StringBuilder line = new StringBuilder();
-        int value;
-        while ((value = reader.read()) != -1) {
-            if (value == '\n')
-                return line.toString();
+        while (value != -1 && value != '\n') {
             if (line.length() >= MAX_ROW_LENGTH)
                 throw new IOException("점수 파일에 너무 긴 행이 있습니다.");
             line.append((char) value);
+            value = reader.read();
         }
-        return line.length() == 0 ? null : line.toString();
+        return line.toString();
     }
 
     private void persist(ScoreMode mode, Map<String, Integer> next) throws IOException {
         Path temporary = Files.createTempFile(directory, "scores-", ".tmp");
         try {
             List<String> names = new ArrayList<String>(next.keySet());
-            Collections.sort(names);
+            names.sort(Comparator.naturalOrder());
             try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8,
                     StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
                 for (String name : names) {
