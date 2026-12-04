@@ -51,6 +51,7 @@ import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.WindowConstants;
 import frontend.GameSettings;
 
 // 같은 블록 순서로 점수를 겨루는 AI 대전 화면
@@ -83,7 +84,7 @@ public final class AiMatchWindow extends JFrame {
     public AiMatchWindow(Resolution resolution) {
         this.resolution = resolution == null ? Resolution.MEDIUM : resolution;
         setTitle("Tetris · AI 대전");
-        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent event) {
                 if (confirmLeaving()) dispose();
