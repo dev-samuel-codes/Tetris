@@ -10,14 +10,19 @@ import javax.swing.Icon;
 // 메뉴와 게임 헤더에서 같은 비트맵을 사용하고 셀 크기만 조절
 // 나중에 다른 로고가 필요하면 문자 비트맵과 색상 정보를 나눠도 괜찮을 것 같음
 public final class PixelLogo implements Icon {
-    @SuppressWarnings("java:S1192")
+    private static final String FULL = "11111";
+    private static final String CENTER = "00100";
+    private static final String LEFT = "10000";
+    private static final String BAR = "11110";
+    private static final String SIDES = "10001";
+    private static final String[] LETTER_T = { FULL, CENTER, CENTER, CENTER, CENTER, CENTER, CENTER };
     private static final String[][] LETTERS = {
-        { "11111", "00100", "00100", "00100", "00100", "00100", "00100" },
-        { "11111", "10000", "10000", "11110", "10000", "10000", "11111" },
-        { "11111", "00100", "00100", "00100", "00100", "00100", "00100" },
-        { "11110", "10001", "10001", "11110", "10100", "10010", "10001" },
-        { "11111", "00100", "00100", "00100", "00100", "00100", "11111" },
-        { "01111", "10000", "10000", "01110", "00001", "00001", "11110" }
+        LETTER_T,
+        { FULL, LEFT, LEFT, BAR, LEFT, LEFT, FULL },
+        LETTER_T,
+        { BAR, SIDES, SIDES, BAR, "10100", "10010", SIDES },
+        { FULL, CENTER, CENTER, CENTER, CENTER, CENTER, FULL },
+        { "01111", LEFT, LEFT, "01110", "00001", "00001", BAR }
     };
     private final int cell;
 
