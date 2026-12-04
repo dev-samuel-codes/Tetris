@@ -668,7 +668,7 @@ public final class AiMatchWindow extends JFrame {
         void update(MatchFrame.BoardState state) {
             scoreLabel.setText(score(state.getScore()));
             linesLabel.setText(state.getLines() + "줄");
-            canvas.lineFlash.update(state.getLines(), state.getLastClearedRow());
+            canvas.getLineFlash().update(state.getLines(), state.getLastClearedRow());
             canvas.cells = state.getBoard();
             canvas.ended = state.isEnded();
             canvas.repaint();
@@ -681,7 +681,7 @@ public final class AiMatchWindow extends JFrame {
     }
 
     private static final class BoardCanvas extends JPanel {
-        private final LineClearFlash lineFlash = new LineClearFlash(this);
+        private transient LineClearFlash lineFlash;
         private int[] cells = new int[BOARD_WIDTH * BOARD_HEIGHT];
         private boolean ended;
         private boolean paused;
@@ -693,8 +693,15 @@ public final class AiMatchWindow extends JFrame {
         }
         @Override
         public void removeNotify() {
-            lineFlash.stop();
+            if (lineFlash != null)
+                lineFlash.stop();
             super.removeNotify();
+        }
+
+        private LineClearFlash getLineFlash() {
+            if (lineFlash == null)
+                lineFlash = new LineClearFlash(this);
+            return lineFlash;
         }
 
         @Override
@@ -716,7 +723,8 @@ public final class AiMatchWindow extends JFrame {
                 for (int y = 1; y < BOARD_HEIGHT; y++)
                     g.drawLine(left, top + y * size, left + width, top + y * size);
                 paintCells(g, left, top, size);
-                lineFlash.draw(g, left, top, size);
+                if (lineFlash != null)
+                    lineFlash.draw(g, left, top, size);
                 g.setColor(Style.BOARD_BORDER);
                 g.drawRect(left - 1, top - 1, width + 1, height + 1);
                 if (ended || paused) {
