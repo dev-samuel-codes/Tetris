@@ -50,7 +50,7 @@ public class Board extends JPanel implements ActionListener {
     private final transient ClassicAiAssist aiAssist;
     private boolean wasAiAssistBusy;
 
-    private GameOverListener gameOverListener;
+    private transient GameOverListener gameOverListener;
 
     // 게임 종료 인터페이스
     public interface GameOverListener {
