@@ -83,7 +83,7 @@ public final class Style {
                 Graphics2D g = (Graphics2D) graphics.create();
                 try {
                     g.setPaint(new java.awt.GradientPaint(0, 0, new Color(0x1A2030),
-                            getWidth(), getHeight(), BACKGROUND));
+                            (float) getWidth(), (float) getHeight(), BACKGROUND));
                     g.fillRect(0, 0, getWidth(), getHeight());
                     g.setColor(new Color(231, 183, 101, 100));
                     g.fillRect(0, 0, getWidth(), 2);
@@ -119,59 +119,7 @@ public final class Style {
 
     // 운영체제에 관계없이 같은 모양으로 표시하고 마우스와 키보드 상태를 구분
     public static void applyButtonStyle(AbstractButton button, Color accent, Color background) {
-        button.setUI(new BasicButtonUI() {
-            @Override
-            public void paint(Graphics graphics, JComponent component) {
-                AbstractButton target = (AbstractButton) component;
-                Graphics2D g = (Graphics2D) graphics.create();
-                try {
-                    boolean active = target.isEnabled();
-                    boolean pressed = active && target.getModel().isPressed();
-                    boolean hover = active && target.getModel().isRollover();
-                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
-                    // 보조 메뉴는 글자만 표시하고 마우스나 키보드로 가리키면 밑줄 표시
-                    if (Boolean.TRUE.equals(target.getClientProperty("textButton"))) {
-                        if (active && (hover || target.hasFocus())) {
-                            g.setColor(accent);
-                            g.drawLine(12, target.getHeight() - 6, target.getWidth() - 13, target.getHeight() - 6);
-                        }
-                    } else {
-                        boolean primary = Boolean.TRUE.equals(target.getClientProperty("primary"));
-                        // 선택, 누름, 마우스 올림 상태를 배경색 차이로 구분
-                        Color base = primary ? ACCENT : background;
-                        Color fill = target.isSelected() ? blend(base, accent, .14f)
-                                : pressed ? blend(base, primary ? Color.BLACK : accent, .12f)
-                                : hover ? blend(base, primary ? Color.BLACK : accent, .06f) : base;
-                        if (!active)
-                            fill = blend(background, BACKGROUND, .6f);
-                        g.setColor(fill);
-                        g.fillRect(1, 1, target.getWidth() - 2, target.getHeight() - 2);
-                        // 키보드로 이동한 버튼과 현재 선택한 설정은 테두리도 강조
-                        boolean emphasized = active && (target.hasFocus() || target.isSelected());
-                        g.setStroke(new BasicStroke(emphasized ? 2f : 1f));
-                        g.setColor(emphasized || hover || (primary && active) ? accent : BORDER);
-                        g.drawRect(1, 1, target.getWidth() - 3, target.getHeight() - 3);
-                    }
-                } finally {
-                    g.dispose();
-                }
-                super.paint(graphics, component); // 배경 위의 글자와 아이콘은 Swing에서 배치
-            }
-
-            @Override
-            protected void paintText(Graphics graphics, AbstractButton target, Rectangle textRect, String text) {
-                Graphics2D g = (Graphics2D) graphics.create();
-                try {
-                    g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                    boolean primary = Boolean.TRUE.equals(target.getClientProperty("primary"));
-                    g.setColor(!target.isEnabled() ? MUTED_TEXT : primary ? BACKGROUND : target.getForeground());
-                    BasicGraphicsUtils.drawStringUnderlineCharAt(g, text, target.getDisplayedMnemonicIndex(),
-                            textRect.x, textRect.y + g.getFontMetrics().getAscent());
-                } finally {
-                    g.dispose();
-                }
-            }
-        });
+        button.setUI(new StyledButtonUI(accent, background));
         button.setFont(BUTTON_FONT);
         button.setForeground(TEXT);
         button.setBackground(background);
@@ -189,6 +137,90 @@ public final class Style {
             @Override
             public void focusLost(FocusEvent event) { button.repaint(); }
         });
+    }
+
+    private static final class StyledButtonUI extends BasicButtonUI {
+        private final Color accent;
+        private final Color background;
+
+        private StyledButtonUI(Color accent, Color background) {
+            this.accent = accent;
+            this.background = background;
+        }
+
+        @Override
+        public void paint(Graphics graphics, JComponent component) {
+            AbstractButton button = (AbstractButton) component;
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+                if (Boolean.TRUE.equals(button.getClientProperty("textButton"))) {
+                    paintUnderline(g, button);
+                } else {
+                    paintSurface(g, button);
+                }
+            } finally {
+                g.dispose();
+            }
+            super.paint(graphics, component); // 배경 위의 글자와 아이콘은 Swing에서 배치
+        }
+
+        private void paintUnderline(Graphics2D g, AbstractButton button) {
+            if (button.isEnabled() && (button.getModel().isRollover() || button.hasFocus())) {
+                int y = button.getHeight() - 6;
+                g.setColor(accent);
+                g.drawLine(12, y, button.getWidth() - 13, y);
+            }
+        }
+
+        private void paintSurface(Graphics2D g, AbstractButton button) {
+            boolean primary = Boolean.TRUE.equals(button.getClientProperty("primary"));
+            g.setColor(fillColor(button, primary));
+            g.fillRect(1, 1, button.getWidth() - 2, button.getHeight() - 2);
+
+            boolean emphasized = button.isEnabled() && (button.hasFocus() || button.isSelected());
+            boolean highlighted = button.isEnabled() && (primary || button.getModel().isRollover());
+            g.setStroke(new BasicStroke(emphasized ? 2f : 1f));
+            g.setColor(emphasized || highlighted ? accent : BORDER);
+            g.drawRect(1, 1, button.getWidth() - 3, button.getHeight() - 3);
+        }
+
+        private Color fillColor(AbstractButton button, boolean primary) {
+            if (!button.isEnabled()) {
+                return blend(background, BACKGROUND, .6f);
+            }
+            Color base = primary ? ACCENT : background;
+            if (button.isSelected()) {
+                return blend(base, accent, .14f);
+            }
+            Color tint = primary ? Color.BLACK : accent;
+            if (button.getModel().isPressed()) {
+                return blend(base, tint, .12f);
+            }
+            return button.getModel().isRollover() ? blend(base, tint, .06f) : base;
+        }
+
+        // amount가 클수록 두 번째 색을 더 많이 섞음. 버튼 상태마다 새 색을 따로 만들지 않도록 사용
+        private static Color blend(Color first, Color second, float amount) {
+            return new Color((int) (first.getRed() * (1 - amount) + second.getRed() * amount),
+                    (int) (first.getGreen() * (1 - amount) + second.getGreen() * amount),
+                    (int) (first.getBlue() * (1 - amount) + second.getBlue() * amount));
+        }
+
+        @Override
+        protected void paintText(Graphics graphics, AbstractButton button, Rectangle textRect, String text) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                boolean primary = Boolean.TRUE.equals(button.getClientProperty("primary"));
+                Color textColor = primary ? BACKGROUND : button.getForeground();
+                g.setColor(button.isEnabled() ? textColor : MUTED_TEXT);
+                BasicGraphicsUtils.drawStringUnderlineCharAt(g, text, button.getDisplayedMnemonicIndex(),
+                        textRect.x, textRect.y + g.getFontMetrics().getAscent());
+            } finally {
+                g.dispose();
+            }
+        }
     }
 
     // 입력 중인 칸은 테두리로 구분하고 드래그한 글자도 읽히도록 표시
@@ -212,13 +244,6 @@ public final class Style {
             @Override
             public void focusLost(FocusEvent event) { update(false); }
         });
-    }
-
-    // amount가 클수록 두 번째 색을 더 많이 섞음. 버튼 상태마다 새 색을 따로 만들지 않도록 사용
-    private static Color blend(Color first, Color second, float amount) {
-        return new Color((int) (first.getRed() * (1 - amount) + second.getRed() * amount),
-                (int) (first.getGreen() * (1 - amount) + second.getGreen() * amount),
-                (int) (first.getBlue() * (1 - amount) + second.getBlue() * amount));
     }
 
     public static void applyScrollStyle(javax.swing.JScrollPane scroll) {
