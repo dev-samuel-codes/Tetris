@@ -62,6 +62,7 @@ public final class AiMatchWindow extends JFrame {
     private static final String ESCAPE_KEY = "ESCAPE";
     private static final String PRIMARY_BUTTON_PROPERTY = "primary";
     private static final String HARD_DROP_COMMAND = "HARD_DROP";
+    private static final String MATCH_INSTRUCTIONS = "한쪽이 게임오버된 뒤 남은 쪽이 점수를 앞서면 바로 승리합니다.";
     private static final int BOARD_WIDTH = 10;
     private static final int BOARD_HEIGHT = 22;
     private static final AtomicLong THREAD_IDS = new AtomicLong();
@@ -243,7 +244,7 @@ public final class AiMatchWindow extends JFrame {
         root.add(center, BorderLayout.CENTER);
 
         JPanel footer = transparent(new BorderLayout(0, 10));
-        detailLabel = label("한쪽이 게임오버된 뒤 남은 쪽이 점수를 앞서면 바로 승리합니다.", Style.MUTED_TEXT, Style.SMALL_FONT);
+        detailLabel = label(MATCH_INSTRUCTIONS, Style.MUTED_TEXT, Style.SMALL_FONT);
         detailLabel.setHorizontalAlignment(SwingConstants.CENTER);
         JPanel instructions = transparent(new BorderLayout(0, 5));
         instructions.add(detailLabel, BorderLayout.NORTH);
@@ -317,12 +318,16 @@ public final class AiMatchWindow extends JFrame {
         } else {
             resultLabel.setText("같은 블록 · 시간 제한 없음 · 점수 대결");
             resultLabel.setForeground(Style.TEXT);
-            detailLabel.setText(frame.getHuman().isEnded()
-                    ? "AI가 내 점수를 넘거나 게임오버될 때까지 진행합니다."
-                    : frame.getAi().isEnded()
-                    ? "AI 점수를 넘으면 바로 승리합니다."
-                    : "한쪽이 게임오버된 뒤 남은 쪽이 점수를 앞서면 바로 승리합니다.");
+            detailLabel.setText(matchInstructions(frame));
         }
+    }
+
+    private static String matchInstructions(MatchFrame frame) {
+        if (frame.getHuman().isEnded())
+            return "AI가 내 점수를 넘거나 게임오버될 때까지 진행합니다.";
+        if (frame.getAi().isEnded())
+            return "AI 점수를 넘으면 바로 승리합니다.";
+        return MATCH_INSTRUCTIONS;
     }
 
     private void showMatchResult(MatchFrame frame) {
