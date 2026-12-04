@@ -56,6 +56,9 @@ import frontend.GameSettings;
 // 같은 블록 순서로 점수를 겨루는 AI 대전 화면
 public final class AiMatchWindow extends JFrame {
     private static final int TICK_MILLIS = 50;
+    private static final String ESCAPE_KEY = "ESCAPE";
+    private static final String PRIMARY_BUTTON_PROPERTY = "primary";
+    private static final String HARD_DROP_COMMAND = "HARD_DROP";
     private static final int BOARD_WIDTH = 10;
     private static final int BOARD_HEIGHT = 22;
     private static final AtomicLong THREAD_IDS = new AtomicLong();
@@ -133,7 +136,7 @@ public final class AiMatchWindow extends JFrame {
             choose.setPreferredSize(new Dimension(430, 42));
             choose.addActionListener(event -> startMatch(option));
             if (option == AiDifficulty.NORMAL) {
-                choose.putClientProperty("primary", true);
+                choose.putClientProperty(PRIMARY_BUTTON_PROPERTY, true);
                 defaultChoice = choose;
             }
             row.gridy = index++;
@@ -256,7 +259,7 @@ public final class AiMatchWindow extends JFrame {
         footer.add(instructions, BorderLayout.NORTH);
         JPanel actions = transparent(new GridLayout(1, 4, 10, 0));
         pauseButton = button("일시정지");
-        pauseButton.putClientProperty("primary", true);
+        pauseButton.putClientProperty(PRIMARY_BUTTON_PROPERTY, true);
         pauseButton.setEnabled(false);
         pauseButton.addActionListener(event -> togglePause());
         retryButton = button("다시 시작");
@@ -288,7 +291,7 @@ public final class AiMatchWindow extends JFrame {
     private Runnable requestFrame(Session current) throws IOException {
         String command = current.commands.poll();
         final MatchFrame frame = current.client.step(command == null ? "WAIT" : command);
-        if ("HARD_DROP".equals(command) || frame.getHuman().isEnded())
+        if (HARD_DROP_COMMAND.equals(command) || frame.getHuman().isEnded())
             current.commands.clear();
         if (frame.isEnded()) {
             current.playing = false;
@@ -357,7 +360,7 @@ public final class AiMatchWindow extends JFrame {
             resultLabel.setForeground(Style.PINK);
             detailLabel.setText("다시 시도하거나 설치 및 오류 안내를 확인해 주세요.");
             retryButton.setText("다시 시도");
-            retryButton.putClientProperty("primary", true);
+            retryButton.putClientProperty(PRIMARY_BUTTON_PROPERTY, true);
             retryButton.setFocusable(true);
             getRootPane().setDefaultButton(retryButton);
             pauseButton.setEnabled(false);
@@ -408,7 +411,7 @@ public final class AiMatchWindow extends JFrame {
         bind(root, GameSettings.getRightKey(), "RIGHT", true);
         bind(root, GameSettings.getRotateLeftKey(), "ROTATE_LEFT", false);
         bind(root, GameSettings.getRotateRightKey(), "ROTATE_RIGHT", false);
-        bind(root, GameSettings.getHardDropKey(), "HARD_DROP", false);
+        bind(root, GameSettings.getHardDropKey(), HARD_DROP_COMMAND, false);
         bind(root, GameSettings.getSoftDropKey(), "SOFT_DROP", true);
         bind(root, GameSettings.getPauseKey(), "PAUSE", false);
     }
@@ -441,7 +444,7 @@ public final class AiMatchWindow extends JFrame {
                         || latestFrame == null || latestFrame.getHuman().isEnded())
                     return;
 
-                if ("HARD_DROP".equals(command))
+                if (HARD_DROP_COMMAND.equals(command))
                     current.commands.clear();
 
                 current.commands.offer(command);
@@ -583,15 +586,15 @@ public final class AiMatchWindow extends JFrame {
         root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0, true), "release-escape");
         root.getActionMap().put("escape", new AbstractAction() {
             @Override public void actionPerformed(ActionEvent event) {
-                if (!pressedKeys.add("ESCAPE"))
+                if (!pressedKeys.add(ESCAPE_KEY))
                     return;
                 action.run();
                 // 일시정지에서 clearInput()을 호출해도 키를 놓기 전에는 반복 입력을 막음
-                pressedKeys.add("ESCAPE");
+                pressedKeys.add(ESCAPE_KEY);
             }
         });
         root.getActionMap().put("release-escape", new AbstractAction() {
-            @Override public void actionPerformed(ActionEvent event) { pressedKeys.remove("ESCAPE"); }
+            @Override public void actionPerformed(ActionEvent event) { pressedKeys.remove(ESCAPE_KEY); }
         });
     }
 
