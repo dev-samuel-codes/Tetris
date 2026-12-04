@@ -64,7 +64,7 @@ public final class AiMatchWindow extends JFrame {
     private static final AtomicLong THREAD_IDS = new AtomicLong();
     private final Resolution resolution;
     private final Set<String> pressedKeys = new HashSet<String>();
-    private volatile Session session;
+    private transient volatile Session session;
     private long generation;
     private boolean disposed;
     private AiDifficulty difficulty;
