@@ -407,7 +407,7 @@ public final class OnlineMatchWindow extends JFrame {
     private void clearInput() {
         pressedKeys.clear();
         if (session != null)
-            session.commands.clear();
+            session.clearInput();
     }
 
     private void stopSession() {
