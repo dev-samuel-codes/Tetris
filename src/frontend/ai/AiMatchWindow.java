@@ -36,7 +36,6 @@ import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -632,13 +631,10 @@ public final class AiMatchWindow extends JFrame {
 
         Session(long generation) {
             this.generation = generation;
-            executor = Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
-                @Override
-                public Thread newThread(Runnable runnable) {
-                    Thread thread = new Thread(runnable, "tetris-ai-match-" + THREAD_IDS.incrementAndGet());
-                    thread.setDaemon(true);
-                    return thread;
-                }
+            executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "tetris-ai-match-" + THREAD_IDS.incrementAndGet());
+                thread.setDaemon(true);
+                return thread;
             });
         }
 
