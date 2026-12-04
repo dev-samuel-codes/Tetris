@@ -28,7 +28,7 @@ public class Board extends JPanel implements ActionListener {
     final static int BOARD_WIDTH = GameEngine.BOARD_WIDTH;
     final static int BOARD_HEIGHT = GameEngine.BOARD_HEIGHT;
 
-    private final GameEngine engine = new GameEngine();
+    private final transient GameEngine engine = new GameEngine();
     private final Timer timer;
     private final Timer clockTimer;
     private boolean isStopped = false;
