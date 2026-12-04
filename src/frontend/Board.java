@@ -28,7 +28,7 @@ public class Board extends JPanel implements ActionListener {
     final static int BOARD_WIDTH = GameEngine.BOARD_WIDTH;
     final static int BOARD_HEIGHT = GameEngine.BOARD_HEIGHT;
 
-    private final GameEngine engine = new GameEngine();
+    private final transient GameEngine engine = new GameEngine();
     private final Timer timer;
     private final Timer clockTimer;
     private boolean isStopped = false;
@@ -36,9 +36,9 @@ public class Board extends JPanel implements ActionListener {
     private int elapsedSeconds = 0;
     private final JLabel statusbar;      // 테스트가 이름으로 접근해서 남겨 둠
     private final SidePanel sidePanel;   // 테스트가 이름으로 접근해서 남겨 둠
-    private final BoardHud hud;
-    private final BoardEffects effects;
-    private final BoardPainter painter;
+    private final transient BoardHud hud;
+    private final transient BoardEffects effects;
+    private final transient BoardPainter painter;
     private final String playerNickname;
     private int currentLevel = 1;
     private String scoreSaveStatus = "";
@@ -47,10 +47,10 @@ public class Board extends JPanel implements ActionListener {
     private String pauseReason = "잠시 쉬어 가세요";
     private final Set<Integer> pressedKeys = new HashSet<>();
     private final Map<Integer, Runnable> keyActions = new HashMap<>();
-    private final ClassicAiAssist aiAssist;
+    private final transient ClassicAiAssist aiAssist;
     private boolean wasAiAssistBusy;
 
-    private GameOverListener gameOverListener;
+    private transient GameOverListener gameOverListener;
 
     // 게임 종료 인터페이스
     public interface GameOverListener {
@@ -287,29 +287,36 @@ public class Board extends JPanel implements ActionListener {
     }
 
     private void updateView() {
+        updateTimers();
+        int currentLinesRemoved = engine.getNumLinesRemoved();
+        effects.updateLineClear(currentLinesRemoved);
+        effects.updateCombo();
+        updateGameOver();
+        hud.updateStatusBar(currentLinesRemoved, scoreSaveStatus, pauseReason);
+        updateDropSpeed();
+        hud.updateSidePanel(currentLinesRemoved, currentLevel);
+        if (wasAiAssistBusy && !aiAssist.isBusy()) clearPressedKeys();
+        wasAiAssistBusy = aiAssist.isBusy();
+        firePropertyChange("aiAssist", null, getAiAssistButtonText());
+        repaint();
+    }
+
+    private void updateTimers() {
         BoardState state = currentState();
         if (state.dropsBlocks()) timer.start();
         else timer.stop();
         if (state.countsTime()) clockTimer.start();
         else clockTimer.stop();
+    }
 
-        int currentLinesRemoved = engine.getNumLinesRemoved();
-        effects.updateLineClear(currentLinesRemoved);
-        effects.updateCombo();
-
+    private void updateGameOver() {
         if (wasStarted && !engine.isStarted()) {
             aiAssist.stop();
             SoundManager.stopBgm();
             SoundManager.playGameOver();
             // 1PC 대전의 두 보드는 같은 닉네임을 사용하므로 싱글 랭킹에 저장하지 않음
             if (!battleMode) {
-                scoreSaveStatus = GameScoreSaver.SAVING;
-                GameScoreSaver.save(engine.isItemMode(), playerNickname, engine.getScore(), (status, detail) -> {
-                    if (!isStopped) {
-                        scoreSaveStatus = status;
-                        hud.showSaveResult(status, detail);
-                    }
-                });
+                saveGameOverScore();
             }
 
             // 싱글 게임은 등록된 종료 리스너에 결과 전달
@@ -319,14 +326,16 @@ public class Board extends JPanel implements ActionListener {
             }
         }
         wasStarted = engine.isStarted();
+    }
 
-        hud.updateStatusBar(currentLinesRemoved, scoreSaveStatus, pauseReason);
-        updateDropSpeed();
-        hud.updateSidePanel(currentLinesRemoved, currentLevel);
-        if (wasAiAssistBusy && !aiAssist.isBusy()) clearPressedKeys();
-        wasAiAssistBusy = aiAssist.isBusy();
-        firePropertyChange("aiAssist", null, getAiAssistButtonText());
-        repaint();
+    private void saveGameOverScore() {
+        scoreSaveStatus = GameScoreSaver.SAVING;
+        GameScoreSaver.save(engine.isItemMode(), playerNickname, engine.getScore(), (status, detail) -> {
+            if (!isStopped) {
+                scoreSaveStatus = status;
+                hud.showSaveResult(status, detail);
+            }
+        });
     }
 
     private void updateDropSpeed() {
