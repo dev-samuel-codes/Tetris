@@ -1,6 +1,7 @@
 package frontend;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
 import java.util.HashSet;
 import java.util.Set;
@@ -11,6 +12,8 @@ import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.LineEvent;
+import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.UnsupportedAudioFileException;
 
 /** BGM 재생 요청과 실제 오디오 자원을 함께 관리합니다. */
 public final class SoundManager {
@@ -29,16 +32,17 @@ public final class SoundManager {
         if (resourceUrl != null)
             return resourceUrl;
         String fileName = path.substring(path.lastIndexOf('/') + 1);
+        String workingDirectory = System.getProperty("user.dir");
         File[] candidates = {
-                new File(System.getProperty("user.dir"), fileName),
-                new File(System.getProperty("user.dir"), "src/frontend/audio/" + fileName),
-                new File(System.getProperty("user.dir"), "frontend/audio/" + fileName)
+                new File(workingDirectory, fileName),
+                new File(workingDirectory, "src/frontend/audio/" + fileName),
+                new File(workingDirectory, "frontend/audio/" + fileName)
         };
         for (File candidate : candidates) {
             if (candidate.isFile()) {
                 try {
                     return candidate.toURI().toURL();
-                } catch (Exception ignored) {
+                } catch (IOException | RuntimeException ignored) {
                     // 다음 후보를 사용합니다.
                 }
             }
@@ -110,7 +114,7 @@ public final class SoundManager {
             applyVolume(bgmClip, volume);
             if (!bgmClip.isRunning())
                 bgmClip.loop(Clip.LOOP_CONTINUOUSLY);
-        } catch (Exception error) {
+        } catch (IOException | UnsupportedAudioFileException | LineUnavailableException | RuntimeException error) {
             closeBgm();
             // 오디오 장치가 없는 환경에서도 게임은 정상적으로 계속됩니다.
             LOGGER.log(Level.FINE, "배경음을 재생하지 못했습니다.", error);
@@ -147,7 +151,7 @@ public final class SoundManager {
             effectClips.add(effect);
             applyVolume(effect, volume);
             effect.start();
-        } catch (Exception error) {
+        } catch (IOException | UnsupportedAudioFileException | LineUnavailableException | RuntimeException error) {
             if (clip != null) {
                 effectClips.remove(clip);
                 clip.close();
@@ -162,13 +166,13 @@ public final class SoundManager {
     }
 
     /** Clip에 복사된 스트림과 열기에 실패한 Clip도 모두 닫습니다. */
-    private static Clip openClip(URL url) throws Exception {
+    private static Clip openClip(URL url) throws IOException, UnsupportedAudioFileException, LineUnavailableException {
         Clip clip = null;
         try (AudioInputStream stream = AudioSystem.getAudioInputStream(url)) {
             clip = AudioSystem.getClip();
             clip.open(stream);
             return clip;
-        } catch (Exception error) {
+        } catch (IOException | UnsupportedAudioFileException | LineUnavailableException | RuntimeException error) {
             if (clip != null)
                 clip.close();
             throw error;
