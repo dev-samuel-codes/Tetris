@@ -19,6 +19,9 @@ import java.util.Properties;
 // 닉네임과 로컬 최고 기록, 아직 서버에 보내지 못한 점수를 보관
 // 예전 scores.txt는 닉네임 정보가 없으므로 그대로 두고 새 기록부터 동기화
 public final class LocalScoreStore {
+    private static final String BEST = "best";
+    private static final String PENDING = "pending";
+
     private final Path file;
     private Properties values = new Properties();
 
@@ -51,7 +54,7 @@ public final class LocalScoreStore {
     }
 
     public synchronized int getBestScore(ScoreMode mode, String nickname) {
-        String prefix = prefix("best", mode);
+        String prefix = prefix(BEST, mode);
         if (nickname == null || nickname.isEmpty())
             return 0;
         return number(prefix + ScoreClient.encodeNickname(nickname));
@@ -62,7 +65,7 @@ public final class LocalScoreStore {
     }
 
     public synchronized void cacheBestScore(ScoreMode mode, String nickname, int score) throws IOException {
-        String key = prefix("best", mode) + ScoreClient.encodeNickname(nickname);
+        String key = prefix(BEST, mode) + ScoreClient.encodeNickname(nickname);
         if (score < 0)
             throw new IllegalArgumentException("점수는 0 이상이어야 합니다.");
         if (score <= number(key))
@@ -81,8 +84,8 @@ public final class LocalScoreStore {
         if (score < 0)
             throw new IllegalArgumentException("점수는 0 이상이어야 합니다.");
         String token = ScoreClient.encodeNickname(nickname);
-        String bestKey = prefix("best", mode) + token;
-        String pendingKey = prefix("pending", mode) + token;
+        String bestKey = prefix(BEST, mode) + token;
+        String pendingKey = prefix(PENDING, mode) + token;
         Properties updated = copy();
         updated.setProperty(bestKey, String.valueOf(Math.max(score, number(bestKey))));
         updated.setProperty(pendingKey, String.valueOf(Math.max(score, number(pendingKey))));
@@ -94,7 +97,7 @@ public final class LocalScoreStore {
     }
 
     public synchronized Map<String, Integer> pendingScores(ScoreMode mode) throws IOException {
-        String prefix = prefix("pending", mode);
+        String prefix = prefix(PENDING, mode);
         Map<String, Integer> result = new LinkedHashMap<>();
         for (String key : values.stringPropertyNames()) {
             if (key.startsWith(prefix)) {
@@ -115,8 +118,8 @@ public final class LocalScoreStore {
         if (submittedScore < 0 || serverBest < 0)
             throw new IllegalArgumentException("점수는 0 이상이어야 합니다.");
         String token = ScoreClient.encodeNickname(nickname);
-        String bestKey = prefix("best", mode) + token;
-        String pendingKey = prefix("pending", mode) + token;
+        String bestKey = prefix(BEST, mode) + token;
+        String pendingKey = prefix(PENDING, mode) + token;
         Properties updated = copy();
         updated.setProperty(bestKey, String.valueOf(Math.max(serverBest, number(bestKey))));
         if (number(pendingKey) <= submittedScore)
@@ -147,7 +150,7 @@ public final class LocalScoreStore {
             if (!nickname.isEmpty())
                 ScoreClient.normalizeNickname(nickname);
             for (String key : values.stringPropertyNames()) {
-                if (key.startsWith("best.") || key.startsWith("pending.")) {
+                if (key.startsWith(BEST + ".") || key.startsWith(PENDING + ".")) {
                     String token = key.substring(key.indexOf('.') + 1);
                     if (token.startsWith("ITEM."))
                         token = token.substring(5);
