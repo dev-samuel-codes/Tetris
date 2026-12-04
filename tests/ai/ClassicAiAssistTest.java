@@ -20,6 +20,8 @@ public final class ClassicAiAssistTest {
         testUnavailable();
         testPreparationAndOncePerGame();
         testFirstFailureRetry();
+        testEmptyPlan();
+        testResetDuringPlacementNotification();
         testStaleFirstPlanRetry();
         testDeadlineAndLateReply();
         testLateCompletionChecksDeadline();
@@ -76,7 +78,7 @@ public final class ClassicAiAssistTest {
         GameEngine engine = engine();
         ClassicAiAssist[] assist = new ClassicAiAssist[1];
         edt(() -> assist[0] = new ClassicAiAssist(engine, () -> {}, () -> new ClassicAiAssist.Advisor() {
-            public AiAssistPlan advise(AiAssistState state) throws Exception {
+            public AiAssistPlan advise(AiAssistState state) throws IOException {
                 if (attempts.getAndIncrement() == 0) throw new IOException("모델 로딩 실패");
                 return drop(state);
             }
@@ -93,6 +95,43 @@ public final class ClassicAiAssistTest {
         edt(() -> assist[0].stop());
     }
 
+    private static void testEmptyPlan() throws Exception {
+        GameEngine engine = engine();
+        AtomicInteger closed = new AtomicInteger();
+        ClassicAiAssist[] assist = new ClassicAiAssist[1];
+        edt(() -> {
+            assist[0] = new ClassicAiAssist(engine, () -> {}, () -> new ClassicAiAssist.Advisor() {
+                public AiAssistPlan advise(AiAssistState state) { return null; }
+                public void close() { closed.incrementAndGet(); }
+            }, () -> 0L);
+            check(assist[0].start(), "빈 응답 요청 시작");
+        });
+        await(() -> !assist[0].isBusy());
+        edt(() -> {
+            check(!assist[0].isUsed() && occupied(engine) == 0, "빈 응답은 사용 차감·배치 없음");
+            check(assist[0].getMessage().contains("AI 이동 경로가 비어 있습니다."), "빈 응답 원인 표시");
+            check(closed.get() == 1, "빈 응답 연결 정리");
+        });
+    }
+
+    private static void testResetDuringPlacementNotification() throws Exception {
+        GameEngine engine = engine();
+        GateAdvisor advisor = new GateAdvisor(99);
+        ClassicAiAssist[] assist = new ClassicAiAssist[1];
+        edt(() -> {
+            assist[0] = new ClassicAiAssist(engine, () -> {
+                if (assist[0].isUsed()) assist[0].reset();
+            }, () -> advisor, () -> 0L);
+            check(assist[0].start(), "배치 알림에서 초기화할 도움 시작");
+        });
+        await(() -> !assist[0].isBusy());
+        edt(() -> {
+            check(occupied(engine) == 4 && advisor.calls == 1, "초기화한 세션은 다음 추론 중단");
+            check(!assist[0].isUsed() && assist[0].getMessage().isEmpty(), "알림 중 초기화 상태 보존");
+            check(advisor.closed.get() == 1, "알림 중 초기화 연결 정리");
+        });
+    }
+
     private static void testDeadlineAndLateReply() throws Exception {
         Fixture f = new Fixture(new GateAdvisor(2));
         edt(() -> f.assist.start());
@@ -106,6 +145,7 @@ public final class ClassicAiAssistTest {
         edt(() -> {
             check(occupied(f.engine) == before[0], "기한 후 늦은 응답은 배치되지 않음");
             check(f.assist.getRemainingMillis() == 0 && f.assist.isUsed(), "5초 후 완료 상태");
+            check("AI 도움 사용 완료".equals(f.assist.getMessage()), "기한 이후 완료 문구 유지");
         });
         check(f.advisor.closed.get() == 1, "기한 종료 연결 정리");
     }
