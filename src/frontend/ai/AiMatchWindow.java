@@ -314,11 +314,7 @@ public final class AiMatchWindow extends JFrame {
         aiView.update(frame.getAi());
         clockLabel.setText(formatElapsedTime(frame.getElapsedTicks()));
         if (frame.isEnded()) {
-            clearInput();
-            String winner = frame.getWinner();
-            resultLabel.setText("HUMAN".equals(winner) ? "승리!" : "AI".equals(winner) ? "AI 승리" : "무승부");
-            resultLabel.setForeground("HUMAN".equals(winner) ? Style.GREEN : "AI".equals(winner) ? Style.PINK : Style.ACCENT);
-            detailLabel.setText("최종 점수 나 " + score(frame.getHuman().getScore()) + " : AI " + score(frame.getAi().getScore()));
+            showMatchResult(frame);
         } else {
             resultLabel.setText("같은 블록 · 시간 제한 없음 · 점수 대결");
             resultLabel.setForeground(Style.TEXT);
@@ -328,6 +324,22 @@ public final class AiMatchWindow extends JFrame {
                     ? "AI 점수를 넘으면 바로 승리합니다."
                     : "한쪽이 게임오버된 뒤 남은 쪽이 점수를 앞서면 바로 승리합니다.");
         }
+    }
+
+    private void showMatchResult(MatchFrame frame) {
+        clearInput();
+        String winner = frame.getWinner();
+        if ("HUMAN".equals(winner)) {
+            resultLabel.setText("승리!");
+            resultLabel.setForeground(Style.GREEN);
+        } else if ("AI".equals(winner)) {
+            resultLabel.setText("AI 승리");
+            resultLabel.setForeground(Style.PINK);
+        } else {
+            resultLabel.setText("무승부");
+            resultLabel.setForeground(Style.ACCENT);
+        }
+        detailLabel.setText("최종 점수 나 " + score(frame.getHuman().getScore()) + " : AI " + score(frame.getAi().getScore()));
     }
 
     private void updateStatus() {
